@@ -2,7 +2,7 @@
 
 繁體中文、單人、回合制奇幻 RPG。以 Three.js 的立體場景、原創像素角色、動態陰影、霧與泛光，呈現可在桌面瀏覽器遊玩的 HD-2D 風格冒險。
 
-[線上遊玩](https://kaicsii.github.io/rpg-game/)
+[線上遊玩](https://kai10001.github.io/rpg-game/)
 
 ## 啟動
 
