@@ -1,3 +1,4 @@
+import { placedObjects, customId } from './map-layout';
 import type { EnemyMove } from './enemy-motion';
 import { ENEMIES, SKILLS, ALL_ZONES as ZONES, ZONE_ORDER, type GameState, type CombatEffect, type Hero, type ItemId, type Encounter, type Element, type HeroId, type Interactable, type ZoneId } from './data';
 import { MEDIUM_CHAPTERS, MEDIUM_NOTES } from './medium-content';
@@ -12,9 +13,8 @@ export function isCollected(state: GameState, object: Interactable): boolean {
 export const areaObjects = (state: GameState) => {
   const objects = mediumObjects(state);
   const clue = FIELD_CLUES[state.zone];
-  const available = objects.filter(object => !isCollected(state, object));
-  if (clue) available.push(clue.point);
-  return available;
+  if (clue) objects.push(clue.point);
+  return placedObjects(state.zone, objects).filter(object => !isCollected(state, object));
 };
 export function heroStats(id: HeroId, level: number, accessory: string | null = null, weapon = false): Hero {
   const mage = id === 'lien';
@@ -240,7 +240,7 @@ export function validSave(value: unknown): value is GameState {
   const s = value as GameState;
   if (![s.flags, s.defeated].every(a => Array.isArray(a) && a.every(v => typeof v === 'string'))) return false;
   const zones = Object.keys(ZONES);
-  if (!['lien','loren'].includes(s.leaderId) || !Array.isArray(s.discoveredObjectIds) || !s.discoveredObjectIds.every(id => Object.values(ZONES).some(z => z.objects.some(o => o.id === id)) || MEDIUM_NOTES.some(([note]) => note === id))) return false;
+  if (!['lien','loren'].includes(s.leaderId) || !Array.isArray(s.discoveredObjectIds) || !s.discoveredObjectIds.every(id => typeof id === 'string' && customId.test(id) || Object.values(ZONES).some(z => z.objects.some(o => o.id === id)) || MEDIUM_NOTES.some(([note]) => note === id))) return false;
   if (s.version !== 2 || !zones.includes(s.zone) || !finite(s.position?.x, -14, 14) || !finite(s.position?.z, -11, 11)) return false;
   if (!Array.isArray(s.party) || s.party.length !== 2 || s.party[0]?.id !== 'lien' || s.party[1]?.id !== 'loren') return false;
   if (!s.party.every(h => h.name === (h.id === 'lien' ? '莉恩' : '洛恩') && [h.hp, h.mp, h.maxHp, h.maxMp, h.atk, h.def, h.speed].every(n => finite(n, 0, 10000)) && h.maxHp > 0 && h.hp <= h.maxHp && h.mp <= h.maxMp && [null, 'moon-charm', 'memory-charm'].includes(h.accessory))) return false;

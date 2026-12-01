@@ -1,3 +1,4 @@
+import { sceneLandmarks, landmarks, layoutItem, place, type MapItem } from './map-layout';
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
@@ -6,7 +7,6 @@ import { BokehPass } from 'three/addons/postprocessing/BokehPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ALL_ZONES as ZONES, type CombatEffect, type GameState, type Interactable, type ZoneId, type Vec2 } from './data';
 import { type Battle, areaObjects, isCollected } from './game';
-import { MEDIUM_NOTES, MEDIUM_QUESTS, MEDIUM_TALKS } from './medium-content';
 import { mediumDestination } from './medium';
 import { DIAL_ALIGNMENT, VALVES, skyAligned, valveLevel } from './puzzles';
 import type { StoryShot, StoryTone } from './story-direction';
@@ -20,7 +20,10 @@ const storyLighting: Record<StoryTone, { color: number; light: number; sun: numb
   shadow: { color: 0xad99fa, light: 18, sun: 0.9, sky: 1.25 },
   dawn: { color: 0xffcf81, light: 46, sun: 4.2, sky: 2.5 },
 };
-import { pixelTexture } from './sprites';
+import { nearestTexture, pixelTexture, stackCanvas } from './sprites';
+import { sculptEnemy } from './enemy-stacks';
+import { stackHeading, stackSteps, stackView, sliceWidth, sliceCount, type SliceStrip } from './sprite-stacks';
+import { npcStacks } from './npc-stacks';
 import { enemyAttackPose, enemyAttackTiming, enemyMotions, enemyPose, type EnemyMove } from './enemy-motion';
 import { enemyArtKey, NPC_ART } from './character-art';
 import { areaArt, lantern } from './art';
@@ -38,6 +41,8 @@ export class World {
   root = new THREE.Group(); actorRoot = new THREE.Group(); obstacles: Obstacle[] = []; mapRoads: Obstacle[] = []; mapWater: Obstacle[] = []; private highlightRing?: THREE.Mesh; sprites = new Map<string, THREE.Sprite>();
   player!: THREE.Sprite; companion!: THREE.Sprite; particles!: THREE.Points; water: THREE.Mesh[] = []; lamps = new Map<string, THREE.Group>();
   clock = new THREE.Clock(); private objects: Interactable[] = []; private battle = false; private tex = new Map<string, THREE.CanvasTexture>(); private materials = new Map<string, THREE.MeshStandardMaterial>();
+  private readonly enemyStrips = new Map<string, SliceStrip>();
+  private readonly stackViews = new Map<string, THREE.CanvasTexture>();
   private combatFx: { sprite: THREE.Sprite; start: number; duration: number; effect: CombatVisual; phase: 'cast' | 'impact'; from: THREE.Vector3; to: THREE.Vector3 }[] = [];
   private noise?: THREE.CanvasTexture; private effects: { sprite: THREE.Sprite; start: number; y: number }[] = [];
   private target = new THREE.Vector3(); private cameraFocus = new THREE.Vector3(); private quality: 'high' | 'low' = 'high'; private reduced = false;
@@ -109,10 +114,42 @@ export class World {
     const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r * 1.1, h, segments), this.material(color)); m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true; parent.add(m); return m;
   }
   private texture(kind: string, frame = 0, direction = 0) { const key = `${kind}-${frame}-${direction}`; if (!this.tex.has(key)) this.tex.set(key, pixelTexture(kind, frame, direction)); return this.tex.get(key)!; }
+  private stackTexture(kind: string, pose: number, turn: number, pitch: number) {
+    const poseKey = kind + ':' + pose;
+    const key = poseKey + ':' + turn + ':' + pitch;
+    const cached = this.stackViews.get(key);
+    if (cached) {
+      this.stackViews.delete(key);
+      this.stackViews.set(key, cached);
+      return cached;
+    }
+    let strip = npcStacks.get(kind) ?? this.enemyStrips.get(poseKey);
+    if (!strip) {
+      const front = this.texture(kind, pose).image as HTMLCanvasElement;
+      const pixels = front.getContext('2d')!.getImageData(0, 0, front.width, front.height).data;
+      strip = sculptEnemy(pixels, kind);
+      this.enemyStrips.set(poseKey, strip);
+    }
+    const canvas = stackCanvas(strip, turn * Math.PI * 2 / stackSteps, pitch * .075);
+    const texture = nearestTexture(canvas);
+    this.stackViews.set(key, texture);
+    if (this.stackViews.size > 120) {
+      const oldest = this.stackViews.keys().next().value!;
+      this.stackViews.get(oldest)!.dispose();
+      this.stackViews.delete(oldest);
+    }
+    return texture;
+  }
   private sprite(kind: string, x: number, z: number, id: string, scale = 1) {
-    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.texture(kind), depthWrite: false, alphaTest: 0.1 }));
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: npcStacks.has(kind) ? this.stackTexture(kind, 0, 0, 8) : this.texture(kind), depthWrite: false, alphaTest: 0.1 }));
     s.scale.set(1.5 * scale, 1.875 * scale, 1); s.position.set(x, 0.98 * scale, z); this.actorRoot.add(s); this.sprites.set(id, s);
-    const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.38 * scale, 12), new THREE.MeshBasicMaterial({ color: 0x132f32, transparent: true, opacity: 0.35, depthWrite: false })); shadow.rotation.x = -Math.PI / 2; shadow.position.set(x, 0.055, z); this.actorRoot.add(shadow); s.userData.shadow = shadow; s.userData.kind = kind; s.userData.restPosition = s.position.clone(); s.userData.restScale = s.scale.clone(); return s;
+    const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.38 * scale, 12), new THREE.MeshBasicMaterial({ color: 0x132f32, transparent: true, opacity: 0.35, depthWrite: false })); shadow.rotation.x = -Math.PI / 2; shadow.position.set(x, 0.055, z); this.actorRoot.add(shadow); s.userData.shadow = shadow; s.userData.kind = kind; s.userData.restPosition = s.position.clone(); s.userData.restScale = s.scale.clone();
+    if (npcStacks.has(kind)) {
+      s.userData.stackFrame = 0;
+      s.scale.x *= stackView.width / sliceWidth;
+      s.scale.y *= stackView.height / sliceCount;
+    }
+    return s;
   }
   private lamp(x: number, z: number, id: string, blue = false) {
     const g = new THREE.Group(); g.position.set(x, 0, z); this.root.add(g); this.lamps.set(id, g);
@@ -194,7 +231,7 @@ export class World {
       ripple.castShadow = false;
     }
   }
-  private tower(x: number, z: number, height = 9) {
+  private tower(x: number, z: number, height = 9, label = '鐘塔') {
     const start = this.root.children.length;
     this.cylinder(x, 0.25, z, 2.5, 0.5, 0x83918a); this.box(x, height / 2, z, 3.1, height, 3.1, 0x969c87);
     for (let i = 1; i < height; i += 1.5) this.box(x, i, z, 3.25, 0.16, 3.25, 0x6b7e74);
@@ -203,11 +240,12 @@ export class World {
     this.cylinder(x, height + 3.6, z, 0.07, 1.3, lantern.brass); const star = new THREE.Mesh(new THREE.OctahedronGeometry(0.3), this.material(0xffd795, true)); star.position.set(x, height + 4.3, z); this.root.add(star);
     this.obstacles.push({ x, z, w: 3.8, d: 3.8 });
     for (const part of this.root.children.slice(start)) {
-      part.userData.building = '鐘塔';
+      part.userData.building = label;
     }
   }
   build(state: GameState, keepCamera = false) {
     this.endInteraction();
+    this.enemyStrips.clear();
     this.disposeGroup(this.root); this.disposeGroup(this.actorRoot); this.sprites.clear(); this.effects.forEach(e => { e.sprite.material.map?.dispose(); e.sprite.material.dispose(); }); this.effects = []; this.combatFx = []; this.obstacles = []; this.mapRoads = [{x:0,z:0,w:2.8,d:22},{x:0,z:1.8,w:22,d:2.8}]; this.mapWater = []; this.water = []; this.lamps.clear(); this.objects = areaObjects(state); this.battle = false; this.beams = []; this.gate = undefined;
     const rng = seeded(ZONE_ORDER_INDEX[state.zone] * 77 + 50); const zone = state.zone;
     const art = areaArt[zone];
@@ -227,45 +265,35 @@ export class World {
     for (let z = -11; z <= 11; z++) for (let x = -1; x <= 1; x++) this.box(x * 0.92 + (rng() - 0.5) * 0.09, 0.045, z * 0.95, 0.82 + rng() * 0.08, 0.09, 0.82 + rng() * 0.08, pavers[Math.floor(rng() * 4)]);
     for (let x = -11; x <= 11; x++) for (let z = 1; z <= 3; z++) if (Math.abs(x) > 1) this.box(x * 0.94, 0.035, z * 0.92, 0.84, 0.07, 0.82, pavers[Math.floor(rng() * 3)]);
     this.inlay(this.root, 0, 0.1, 1.8, 0.93, lantern.brass);
+    this.buildLandmarks(zone, rng);
     if (zone === 'village') {
-      this.house(-7.2, 0, 4.6, 3.8, 0xbba78d, 0x84564f); this.house(6.4, -2, 4, 3.4, 0xa8aca0, 0x4b6472);
-      this.house(-7, 8.8, 4.2, 3, 0xb7a384, 0x745153); this.house(7.5, 8.8, 3.8, 3, 0xbaaf98, 0x566c71);
-      this.tower(-6, -7.2, 6); this.river(12, 0, 3.1, 26); this.bridge(12, 2.1, 4.5, 2.6);
-      this.box(6.5, 1.6, 4.8, 2.8, 0.14, 1.8, 0x807d60); for (const x of [5.2, 7.8]) this.box(x, 0.8, 4.8, 0.1, 1.6, 0.1, 0x71624f);
-      this.box(6.5, 1.75, 4.8, 2.9, 0.15, 1.9, 0xb59865); this.box(6.5, 0.55, 4.8, 2.6, 1, 1.2, 0x6f6752);
-      for (let i = 0; i < 6; i++) this.box(5.5 + i * 0.38, 1.16, 4.8, 0.22, 0.18, 0.3, i % 2 ? 0xb98b58 : 0xb5aa75);
-      this.cylinder(-1, 0.28, 0, 2, 0.5, 0x8a9581, 12); this.cylinder(-1, 0.56, 0, 1.6, 0.16, 0xb0b39a, 12);
-      this.cylinder(-1, 0.8, 0, 1.2, 0.3, 0x577e75, 12); this.cylinder(-1, 1.1, 0, 0.3, 0.9, 0x9ca78d, 8);
-      const lit = state.flags.includes('ending');
-      const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.55), this.material(lit ? 0xffd494 : 0x5d818c, lit)); crystal.position.set(-1, 2, 0); this.root.add(crystal); this.obstacles.push({ x: -1, z: 0, w: 3.1, d: 3.1 });
-      for (const [x, z] of [[-11, -6], [-12, 3], [4, -8], [10, -8], [-13, 9], [15, 8], [15, -8]]) this.tree(x, z, 1.1, rng);
-      const oldLantern = ZONES.village.objects.find(o => o.id === 'bridge-lantern')!;
+      this.positionFeature('market-stall', () => {
+        this.box(6.5, 1.6, 4.8, 2.8, 0.14, 1.8, 0x807d60); for (const x of [5.2, 7.8]) this.box(x, 0.8, 4.8, 0.1, 1.6, 0.1, 0x71624f);
+        this.box(6.5, 1.75, 4.8, 2.9, 0.15, 1.9, 0xb59865); this.box(6.5, 0.55, 4.8, 2.6, 1, 1.2, 0x6f6752);
+        for (let i = 0; i < 6; i++) this.box(5.5 + i * 0.38, 1.16, 4.8, 0.22, 0.18, 0.3, i % 2 ? 0xb98b58 : 0xb5aa75);
+      });
+      this.positionFeature('village-crystal', () => {
+        this.cylinder(-1, 0.28, 0, 2, 0.5, 0x8a9581, 12); this.cylinder(-1, 0.56, 0, 1.6, 0.16, 0xb0b39a, 12);
+        this.cylinder(-1, 0.8, 0, 1.2, 0.3, 0x577e75, 12); this.cylinder(-1, 1.1, 0, 0.3, 0.9, 0x9ca78d, 8);
+        const lit = state.flags.includes('ending');
+        const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.55), this.material(lit ? 0xffd494 : 0x5d818c, lit)); crystal.position.set(-1, 2, 0); this.root.add(crystal); this.obstacles.push({ x: -1, z: 0, w: 3.1, d: 3.1 });
+      });
+      const oldLantern = place(ZONES.village.objects.find(o => o.id === 'bridge-lantern')!);
       this.lamp(oldLantern.x, oldLantern.z, oldLantern.id);
       for (const [x, z] of [[4, 5], [-3, -5], [3, -5], [-10, 4]]) this.lamp(x, z, `street-${x}-${z}`);
-      if (state.flags.includes('C6-04')) this.lamp(5, 0, 'village-public-light', true);
+      if (state.flags.includes('C6-04')) {
+        const desk = this.objects.find(p => p.id === 'village-public');
+        if (desk) this.lamp(desk.x,desk.z-1,'village-public-light',true);
+      }
       for (let j = 0; j < 5; j++) { this.box(-3.8, 0.4, -7 + j * 1.5, 0.13, 0.85, 0.13, 0x8c8f71); this.box(-3.8, 0.5, -6.4 + j * 1.5, 0.1, 0.1, 1.5, 0x9c9a7b); }
     } else if (zone === 'forest') {
-      this.river(0, -9.2, 32, 2.6); this.bridge(0, -9.2, 3.2, 3.1);
-      const storySpots = [[-2,-6], ...MEDIUM_NOTES.filter(([, area]) => area === zone).map(([, , x, z]) => [x, z]),
-        ...MEDIUM_TALKS.filter(([, area]) => area === zone).map(([, , x, z]) => [x, z]),
-        ...MEDIUM_QUESTS.flatMap(quest => quest.stops).filter(stop => stop.zone === zone).map(({ point }) => [point.x, point.z])];
-      for (let i = 0; i < 47; i++) { const x = (rng() - 0.5) * 30; const z = (rng() - 0.5) * 24;
-        if (Math.abs(x) < 3 || (z > 0 && z < 4) || ZONES[zone].objects.some(o => Math.hypot(o.x - x, o.z - z) < 2.2) || ZONES[zone].encounters.some(e => Math.hypot(e.x - x, e.z - z) < 1.5)) continue;
-        const keepClear = storySpots.some(([px, pz]) => Math.hypot(px - x, pz - z) < 1.6);
-        const size = 0.85 + rng() * 0.55;
-        if (keepClear) continue;
-        this.tree(x, z, size, rng, i % 3 === 0);
-      }
-      for (const [x, z] of [[-11, -7], [11, -8], [-12, 7]]) { this.cylinder(x, 0.7, z, 0.45, 1.4, 0x745d4a); const mush = new THREE.Mesh(new THREE.SphereGeometry(0.8, 8, 4, 0, Math.PI * 2, 0, Math.PI / 2), this.material(0x64aca7, true)); mush.position.set(x, 1.4, z); this.root.add(mush); }
+      for (const [x, z] of [[-11, -7], [11, -8], [-12, 7]]) this.positionFeature('mushroom-'+x+'-'+z, () => { this.cylinder(x, 0.7, z, 0.45, 1.4, 0x745d4a); const mush = new THREE.Mesh(new THREE.SphereGeometry(0.8, 8, 4, 0, Math.PI * 2, 0, Math.PI / 2), this.material(0x64aca7, true)); mush.position.set(x, 1.4, z); this.root.add(mush); });
     } else if (zone === 'waterway') {
-      for (const x of [-4, 4]) { this.river(x, 0, 2.2, 26); for (const z of [-6, 0, 6]) this.bridge(x, z, 3.2, 2.6);
-        for (const [start, end] of [[-13, -7.4], [-4.6, -1.4], [1.4, 4.6], [7.4, 13]]) this.obstacles.push({ x, z: (start + end) / 2, w: 2, d: end - start });
-      }
       for (const x of [-12, 12]) for (const z of [-8, -2, 5]) { this.cylinder(x, 2, z, 0.55, 4, 0x91a59c); this.box(x, 4.1, z, 1.5, 0.4, 1.5, 0xa5b1a2); this.obstacles.push({ x, z, w: 1.2, d: 1.2 }); }
       for (const x of [-9, 9]) { this.box(x, 4.9, -8.5, 4.6, 0.65, 1, 0x9ca99a); this.box(x - 2, 2.6, -8.5, 0.8, 5, 1, 0x82998d); this.box(x + 2, 2.6, -8.5, 0.8, 5, 1, 0x82998d); }
     } else if (zone === 'tower') {
       for (const x of [-12, 12]) for (const z of [-8, 0, 8]) { this.cylinder(x, 2.2, z, 0.65, 4.4, 0x919b9b); this.cylinder(x, 4.5, z, 0.9, 0.3, 0xb6b7a4); this.lamp(x, z, `spire-${x}-${z}`, true); this.obstacles.push({ x, z, w: 1.5, d: 1.5 }); }
-      this.tower(7, -9, 9); this.cylinder(0, 0.15, -7, 3.5, 0.3, 0x969c98, 12);
+      this.cylinder(0, 0.15, -7, 3.5, 0.3, 0x969c98, 12);
       const ring = new THREE.Mesh(new THREE.TorusGeometry(2.4, 0.035, 6, 48), this.material(0xe6ce91, true)); ring.rotation.x = Math.PI / 2; ring.position.set(0, 0.34, -7); this.root.add(ring);
       for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; this.box(Math.cos(a) * 2.9, 0.35, -7 + Math.sin(a) * 2.9, 0.12, 0.05, 0.3, 0xe1ca94, this.root, true); }
     } else {
@@ -275,6 +303,7 @@ export class World {
     for (let i = 0; i < 24; i++) { const a = i / 24 * Math.PI * 2; const r = 46 + rng() * 15; const mountain = new THREE.Mesh(new THREE.ConeGeometry(8 + rng() * 9, 10 + rng() * 18, 5), this.material(new THREE.Color(art.mist).multiplyScalar(i % 2 ? 1.2 : 1.4).getHex())); mountain.position.set(Math.cos(a) * r, -10, Math.sin(a) * r); this.root.add(mountain); }
     this.moon = new THREE.Mesh(new THREE.SphereGeometry(3.5, 24, 16), new THREE.MeshBasicMaterial({ color: zone === 'tower' ? 0xb7a8c0 : 0xeadfc0, fog: false })); this.moon.position.set(-24, 21, -37); this.root.add(this.moon);
     if (zone !== 'village') {
+      const gateStart = this.root.children.length;
       this.gate = new THREE.Group(); this.root.add(this.gate);
       for (const x of [-2, 2]) this.box(x, 1.7, -9.8, 0.55, 3.4, 0.7, zone === 'forest' ? 0x685846 : 0x8c9d90);
       this.box(0, 3.5, -9.8, 4.7, 0.4, 0.9, zone === 'forest' ? 0x776244 : 0xa6b09a);
@@ -290,13 +319,24 @@ export class World {
         }
       }
       for (let i = -3; i <= 3; i++) this.box(i * 0.48, 1.7, -9.8, 0.06, 3, 0.06, 0x8fdbd4, this.gate, true);
+      const exit = ZONES[zone].objects.find(o => o.kind === 'exit');
+      const edit = exit && layoutItem(exit.id);
+      if (exit && edit) {
+        for (const part of this.root.children.slice(gateStart)) {
+          part.position.x += edit.x - exit.x;
+          part.position.z += edit.z - exit.z;
+        }
+      }
     }
     this.addGroundDetail(rng, zone);
     for (const o of this.objects) {
       const start = this.root.children.length;
       if (o.kind === 'lore') { this.box(o.x, 0.45, o.z, 0.72, 0.9, 0.32, 0x939b87); this.box(o.x, 0.96, o.z, 0.82, 0.12, 0.42, 0xbbbd9e); for (let line = 0; line < 3; line++) this.box(o.x, 0.7 - line * 0.14, o.z + 0.17, 0.4 - line * 0.08, 0.025, 0.015, 0xd9ca98, this.root, true); }
       if (o.kind === 'lamp') this.lamp(o.x, o.z, o.id, true);
-      if (o.kind === 'npc' && Object.hasOwn(NPC_ART, o.id)) this.sprite(o.id, o.x, o.z, o.id, o.id === 'child' ? 0.85 : 1);
+      if (o.kind === 'npc') {
+        const actor = layoutItem(o.id)?.actor ?? o.id;
+        if (Object.hasOwn(NPC_ART,actor)) this.sprite(actor, o.x, o.z, o.id, actor === 'child' ? 0.85 : 1);
+      }
       if (o.kind === 'story') {
         const optional = o.id.startsWith('sq') || o.id.startsWith('H');
         this.cylinder(o.x, 0.22, o.z, optional ? 0.27 : 0.56, 0.44, 0x69706e);
@@ -323,7 +363,8 @@ export class World {
     for (const e of ZONES[zone].encounters) if (!state.defeated.includes(e.id)) this.sprite(e.enemies[0], e.x, e.z, e.id, e.required ? 1.5 : 1.05);
     if (zone === 'tower') {
       for (const [i, o] of ZONES.tower.objects.filter(o => o.id.startsWith('dial')).entries()) {
-        const start = new THREE.Vector3(o.x, 0.9, o.z);
+        const dial = place(o);
+        const start = new THREE.Vector3(dial.x, 0.9, dial.z);
         const direction = new THREE.Vector3(0, 0.9, -7).sub(start);
         const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 1, 6), this.material(0x9ee7e1, true));
         this.root.add(beam);
@@ -338,66 +379,135 @@ export class World {
       this.interactionBlend = 0;
     }
   }
+  // Fixed multipart landmarks share one translation with their collision footprints.
+  private positionFeature(id: string, build: () => void) {
+    const edit = layoutItem(id);
+    if (edit?.removed) return;
+    if (!edit) { build(); return; }
+    const base = landmarks.find(p => p.id === id)!;
+    this.transformScenery(edit,base.x,base.z,build);
+  }
+  private transformScenery(prop: MapItem, pivotX: number, pivotZ: number, build: () => void) {
+    const start = this.root.children.length;
+    const obstacleStart = this.obstacles.length;
+    build();
+    if (!prop.angle && !prop.scale && prop.x === pivotX && prop.z === pivotZ) return;
+    const scale = prop.scale ?? 1;
+    const angle = -(prop.angle ?? 0) * Math.PI / 180;
+    const transform = new THREE.Matrix4().makeTranslation(prop.x,0,prop.z)
+      .multiply(new THREE.Matrix4().makeRotationY(angle))
+      .multiply(new THREE.Matrix4().makeScale(scale,scale,scale))
+      .multiply(new THREE.Matrix4().makeTranslation(-pivotX,0,-pivotZ));
+    for (const part of this.root.children.slice(start)) part.applyMatrix4(transform);
+    for (const obstacle of this.obstacles.slice(obstacleStart)) {
+      const center = new THREE.Vector3(obstacle.x,0,obstacle.z).applyMatrix4(transform);
+      obstacle.x = center.x;
+      obstacle.z = center.z;
+      if (prop.angle === 90 || prop.angle === 270) [obstacle.w,obstacle.d] = [obstacle.d,obstacle.w];
+      obstacle.w *= scale;
+      obstacle.d *= scale;
+    }
+  }
+  private buildLandmarks(zone: ZoneId, rng: () => number) {
+    const props = sceneLandmarks(zone);
+    for (const prop of props) {
+      const {kind, x, z, id, label} = prop;
+      const base = landmarks.find(l => l.id === id);
+      const w = base?.w ?? 4, d = base?.d ?? 3;
+      if (kind === 'house' || kind === 'tree' || kind === 'tower') {
+        this.transformScenery(prop,x,z,() => {
+          if (kind === 'house') this.house(x,z,w,d,base?.wall ?? 0xbba78d,base?.roof ?? 0x84564f,label);
+          else if (kind === 'tree') this.tree(x,z,base?.treeSize ?? 1.1,rng,base?.pine);
+          else this.tower(x,z,id === 'village-tower' ? 6 : 9,label);
+        });
+      }
+      if (kind === 'bridge') this.bridge(x,z,w,d);
+      if (kind === 'river') {
+        this.river(x,z,w,d);
+        this.water.at(-1)!.userData.valve = id === 'canal--4' ? VALVES[0] : VALVES[1];
+        if (zone !== 'waterway') continue;
+        let start = z - d / 2;
+        const end = z + d / 2;
+        const bridges = props.filter(p => p.kind === 'bridge' && Math.abs(p.x-x) <= 0.5).sort((a,b) => a.z-b.z);
+        for (const bridge of bridges) {
+          const gap = Math.min(end, bridge.z - 1.4);
+          if (gap > start) this.obstacles.push({x,z:(start+gap)/2,w:2,d:gap-start});
+          start = Math.max(start, bridge.z+1.4);
+        }
+        if (end > start) this.obstacles.push({x,z:(start+end)/2,w:2,d:end-start});
+      }
+    }
+  }
   private outerLandmarks(zone: ZoneId, state: GameState) {
     if (zone === 'station') {
       for (const x of [10.5, 12]) this.box(x, 0.15, 0, 0.12, 0.1, 24, 0x9b9b99);
       for (let z = -11; z < 12; z++) this.box(11.25, 0.06, z, 2.3, 0.12, 0.26, 0x5d4742);
-      this.house(-10, -1, 4, 5, 0xb79d8b, 0x6c5559, '灰港驛站候車室');
-      const open = state.flags.includes('C3-05');
-      this.box(11.25, 0.53, -6, 2.3, 0.34, 5.1, lantern.ink);
-      this.box(11.25, 1.58, -6, 2.1, 1.95, 5, 0x805e65);
-      this.box(11.25, 2.68, -6, 2.38, 0.32, 5.28, 0x50576c);
-      this.box(11.25, 2.88, -6, 1.8, 0.12, 5.04, 0x626475);
-      this.box(11.25, 1.24, -6, 2.14, 0.062, 5.02, lantern.brass);
-      for (const x of [10.18, 12.32]) {
-        for (const z of [-7.65, -6.55, -5.45, -4.35]) {
-          this.box(x, 1.86, z, 0.055, 0.71, 0.79, lantern.brass);
-          this.box(x + Math.sign(x - 11.25) * 0.036, 1.86, z, 0.052, 0.53, 0.63, open ? lantern.bright : 0x3f5568, this.root, open);
+
+      this.positionFeature('platform-car', () => {
+        const open = state.flags.includes('C3-05');
+        this.box(11.25, 0.53, -6, 2.3, 0.34, 5.1, lantern.ink);
+        this.box(11.25, 1.58, -6, 2.1, 1.95, 5, 0x805e65);
+        this.box(11.25, 2.68, -6, 2.38, 0.32, 5.28, 0x50576c);
+        this.box(11.25, 2.88, -6, 1.8, 0.12, 5.04, 0x626475);
+        this.box(11.25, 1.24, -6, 2.14, 0.062, 5.02, lantern.brass);
+        for (const x of [10.18, 12.32]) {
+          for (const z of [-7.65, -6.55, -5.45, -4.35]) {
+            this.box(x, 1.86, z, 0.055, 0.71, 0.79, lantern.brass);
+            this.box(x + Math.sign(x - 11.25) * 0.036, 1.86, z, 0.052, 0.53, 0.63, open ? lantern.bright : 0x3f5568, this.root, open);
+          }
+          for (const z of [-7.65, -4.35]) this.cylinder(x - Math.sign(x - 11.25) * 0.13, 0.46, z, 0.38, 0.2, lantern.ink).rotation.z = Math.PI / 2;
         }
-        for (const z of [-7.65, -4.35]) this.cylinder(x - Math.sign(x - 11.25) * 0.13, 0.46, z, 0.38, 0.2, lantern.ink).rotation.z = Math.PI / 2;
-      }
-      this.obstacles.push({x:11.25,z:-6,w:2.2,d:5.1});
+        this.obstacles.push({x:11.25,z:-6,w:2.2,d:5.1});
+      });
     } else if (zone === 'highland') {
-      this.house(-10, 7.8, 4.2, 3.5, 0xa19583, 0x667f90, '風鳴高地修聲棚');
+
       for (const [x, z] of [[-11,-6], [11,-5], [7,-8]]) {
-        this.cylinder(x, 1.95, z, 0.34, 3.9, 0xadb5ad);
-        this.box(x + 0.7, 3.65, z, 1.5, 0.14, 0.17, 0x8b7363);
-        const vane = this.box(x + 1.03, 3.36, z, 0.54, 0.5, 0.13, 0x7ac3bf);
-        vane.rotation.z = 0.37;
-        this.cylinder(x, 3.98, z, 0.19, 0.15, lantern.brass);
-        for (const offset of [0.23, 0.45, 0.67]) this.box(x + offset, 3.22 + offset * 0.36, z, 0.055, 0.64 - offset * 0.5, 0.055, lantern.brass);
-        this.obstacles.push({x,z,w:0.8,d:0.8});
+        this.positionFeature('vane-'+x+'-'+z, () => {
+          this.cylinder(x, 1.95, z, 0.34, 3.9, 0xadb5ad);
+          this.box(x + 0.7, 3.65, z, 1.5, 0.14, 0.17, 0x8b7363);
+          const vane = this.box(x + 1.03, 3.36, z, 0.54, 0.5, 0.13, 0x7ac3bf);
+          vane.rotation.z = 0.37;
+          this.cylinder(x, 3.98, z, 0.19, 0.15, lantern.brass);
+          for (const offset of [0.23, 0.45, 0.67]) this.box(x + offset, 3.22 + offset * 0.36, z, 0.055, 0.64 - offset * 0.5, 0.055, lantern.brass);
+          this.obstacles.push({x,z,w:0.8,d:0.8});
+        });
       }
       const testing = state.flags.includes('C4-05') && !state.flags.includes('C4-06');
-      this.cylinder(5, 0.17, -5, 1.6, 0.34, 0x86938d);
-      this.box(5, 1.25, -5, 0.14, 1.6, 0.14, testing ? 0xe88b70 : 0x83bab7, this.root, true);
+      const signal = this.objects.find(p => p.id === 'highland-signal')!;
+      this.cylinder(signal.x, 0.17, signal.z, 1.6, 0.34, 0x86938d);
+      this.box(signal.x, 1.25, signal.z, 0.14, 1.6, 0.14, testing ? 0xe88b70 : 0x83bab7, this.root, true);
     } else if (zone === 'archive') {
       for (const x of [-10.6, 10.6]) for (const z of [-7, -2, 3]) {
-        this.box(x, 1.55, z, 1.25, 3.1, 2.9, 0xaa9e88);
-        const front = x - Math.sign(x) * 0.65;
-        const bindings = [0x8b676b, 0x697986, 0xc6ad8a, 0x9382a3, 0x687e70];
-        this.box(x, 3.13, z, 1.34, 0.12, 3.04, lantern.brass);
-        for (let row = 0; row < 3; row++) {
-          const y = 0.75 + row * 0.78;
-          this.box(front, y, z, 0.08, 0.53, 2.72, 0x51465c);
-          for (let i = 0; i < 9; i++) {
-            const height = 0.32 + ((row * 2 + i) % 3) * 0.07;
-            this.box(front - Math.sign(x) * 0.052, y - 0.24 + height / 2, z - 1.14 + i * 0.28,
-              0.06, height, 0.19 + i % 2 * 0.045, bindings[(row + i + Math.abs(z)) % bindings.length]).castShadow = false;
+        this.positionFeature('shelf-'+x+'-'+z, () => {
+          this.box(x, 1.55, z, 1.25, 3.1, 2.9, 0xaa9e88);
+          const front = x - Math.sign(x) * 0.65;
+          const bindings = [0x8b676b, 0x697986, 0xc6ad8a, 0x9382a3, 0x687e70];
+          this.box(x, 3.13, z, 1.34, 0.12, 3.04, lantern.brass);
+          for (let row = 0; row < 3; row++) {
+            const y = 0.75 + row * 0.78;
+            this.box(front, y, z, 0.08, 0.53, 2.72, 0x51465c);
+            for (let i = 0; i < 9; i++) {
+              const height = 0.32 + ((row * 2 + i) % 3) * 0.07;
+              this.box(front - Math.sign(x) * 0.052, y - 0.24 + height / 2, z - 1.14 + i * 0.28,
+                0.06, height, 0.19 + i % 2 * 0.045, bindings[(row + i + Math.abs(z)) % bindings.length]).castShadow = false;
+            }
           }
-        }
-        this.obstacles.push({x,z,w:1.25,d:2.9});
+          this.obstacles.push({x,z,w:1.25,d:2.9});
+        });
       }
-      this.lamp(5, -6, 'archive-desk-light', state.flags.includes('C5-05'));
+      const desk = this.objects.find(p => p.id === 'archive-desk')!;
+      this.lamp(desk.x + 1, desk.z - 1, 'archive-desk-light', state.flags.includes('C5-05'));
     } else {
       for (const z of [-8, -2, 4, 9]) {
-        const ring = new THREE.Mesh(new THREE.TorusGeometry(3.15, 0.12, 6, 28, Math.PI), this.material(0x8278a4));
-        ring.position.set(0, 1.6, z); this.root.add(ring);
-        for (const x of [-3.15, 3.15]) {
-          this.cylinder(x, 0.8, z, 0.18, 1.6, 0x8d7d9f);
-          this.cylinder(x, 1.58, z, 0.23, 0.12, lantern.brass);
-        }
-        this.box(0, 4.72, z, 0.28, 0.28, 0.22, lantern.bright, this.root, true).rotation.z = Math.PI / 4;
+        this.positionFeature('arch-'+z, () => {
+          const ring = new THREE.Mesh(new THREE.TorusGeometry(3.15, 0.12, 6, 28, Math.PI), this.material(0x8278a4));
+          ring.position.set(0, 1.6, z); this.root.add(ring);
+          for (const x of [-3.15, 3.15]) {
+            this.cylinder(x, 0.8, z, 0.18, 1.6, 0x8d7d9f);
+            this.cylinder(x, 1.58, z, 0.23, 0.12, lantern.brass);
+          }
+          this.box(0, 4.72, z, 0.28, 0.28, 0.22, lantern.bright, this.root, true).rotation.z = Math.PI / 4;
+        });
       }
       for (const sign of [-1, 1]) for (let z = -8; z <= 8; z += 2) this.box(sign * 9.5, 0.16, z, 0.6, 0.3, 1.45, 0x8d7ba4);
     }
@@ -443,7 +553,7 @@ export class World {
       mesh.position.copy(start).addScaledVector(ray, 0.5);
       mesh.quaternion.setFromUnitVectors(up, ray.normalize());
     }
-    if (state.zone === 'waterway') this.water.forEach((w, i) => { w.position.y = riverHeight - valveLevel(state, VALVES[i]) * 0.012; });
+    if (state.zone === 'waterway') this.water.forEach(w => { w.position.y = riverHeight - valveLevel(state, w.userData.valve) * 0.012; });
     const collected = new Set(this.objects.filter(object => isCollected(state, object)).map(object => object.id));
     if (collected.size) {
       this.objects = this.objects.filter(object => !collected.has(object.id));
@@ -480,6 +590,7 @@ export class World {
   get reducedBattleMotion() { return this.reduced || this.motionPreference.matches; }
   canWalk(x: number, z: number) { return Math.abs(x) < 14 && Math.abs(z) < 11 && !this.obstacles.some(o => Math.abs(x - o.x) < o.w / 2 + 0.25 && Math.abs(z - o.z) < o.d / 2 + 0.25); }
   showBattle(b: Battle) {
+    this.enemyStrips.clear();
     this.battle = true; this.disposeGroup(this.actorRoot); this.sprites.clear(); this.combatFx = []; this.effects.forEach(e => e.sprite.material.map?.dispose()); this.effects = [];
     this.sprite('lien', -3.5, 3.8, 'lien', 1.4); this.sprite('loren', -1, 5.5, 'loren', 1.4);
     b.enemies.forEach((e, i) => this.sprite(e.template, 2.4 + i * 2, -0.5 - i * 1.7, e.id, e.template === 'eclipse' ? 3 : b.encounter.required ? 2.5 : 1.8));
@@ -581,7 +692,7 @@ export class World {
     const idle = motion.idle;
     const beat = (t + restPosition.x * 0.21) / idle.period;
     const pulse = (1 - Math.cos(beat * Math.PI * 2)) * .5;
-    let frame: number = enemyPose.rest, lift = 0, tilt = 0, squash = 0, facing = this.battle ? 3 : 0;
+    let frame: number = enemyPose.rest, lift = 0, tilt = 0, squash = 0;
     s.position.copy(restPosition);
     if (defeatedAt !== undefined) {
       const fall = still ? 1 : Math.min(1, (t - defeatedAt) / .32);
@@ -593,7 +704,6 @@ export class World {
       const pose = enemyAttackPose(motion, progress, attack.move ?? 'strike');
       const sign = screenRight.dot(attack.heading) < 0 ? -1 : 1;
       frame = pose.frame; lift = pose.lift; tilt = sign * -pose.tilt; squash = pose.squash;
-      facing = sign < 0 ? 3 : 1;
       s.position.addScaledVector(attack.heading, pose.advance);
     } else if (hit && !still) {
       const progress = Math.min(1, (t - hit.start) / .30);
@@ -614,10 +724,35 @@ export class World {
       tilt = Math.sin(beat * Math.PI * 2) * (idle.tilt ?? 0);
       squash = pulse * (idle.squash ?? 0);
     }
-    s.scale.set(restScale.x * (1 - .46 * squash), restScale.y * (1 + squash), 1);
-    s.position.y += lift + (s.scale.y - restScale.y) / 2;
+    s.scale.set(restScale.x * (1 - .46 * squash) * stackView.width / sliceWidth,
+      restScale.y * (1 + squash) * stackView.height / sliceCount, 1);
+    s.position.y += lift + restPosition.y * squash;
     s.material.rotation = tilt;
-    s.material.map = this.texture(kind, frame, facing);
+    s.userData.stackFrame = frame;
+  }
+  private alignStack(sprite: THREE.Sprite, yaw: number, pitch: number, dt: number, still: boolean) {
+    const { kind, stackFrame, attack, restScale, restPosition } = sprite.userData;
+    const focus = this.battle ? this.sprites.get('lien')?.position : this.player?.position;
+    const dx = focus ? focus.x - restPosition.x : 0;
+    const dz = focus ? focus.z - restPosition.z : 0;
+    const watch = this.battle || dx * dx + dz * dz < 64;
+    const front = Math.atan2(explorationOffset.x, explorationOffset.z);
+    let aim = watch && (dx || dz) ? Math.atan2(dx, dz) : front;
+    if (attack?.heading.lengthSq()) aim = Math.atan2(attack.heading.x, attack.heading.z);
+    else if (this.battle) {
+      // Keep the armor, face and raised limbs legible at rest, including on narrow screens.
+      const angle = Math.atan2(Math.sin(aim - yaw), Math.cos(aim - yaw));
+      aim = yaw + THREE.MathUtils.clamp(angle, -Math.PI / 4, Math.PI / 4);
+    }
+    const heading = sprite.userData.stackHeading ?? aim;
+    const delta = Math.atan2(Math.sin(aim - heading), Math.cos(aim - heading));
+    sprite.userData.stackHeading = still ? heading : heading + delta * (1 - Math.exp(-dt * (attack ? 18 : 8)));
+
+    const headingIndex = stackHeading(sprite.userData.stackHeading - yaw);
+    sprite.material.map = this.stackTexture(kind, stackFrame, headingIndex, pitch);
+    // The projected ground anchor stays under the actor when its heading or pose changes.
+    const anchor = restPosition.y * Math.cos(pitch * .075) / (restScale.y / sliceCount);
+    sprite.center.set(.5, 1 - (stackView.ground + .5 - anchor) / stackView.height);
   }
   project(position: Vec2, height = 1.4): { x: number; y: number } { const v = new THREE.Vector3(position.x, height, position.z).project(this.camera); return { x: (v.x + 1) * 50, y: (-v.y + 1) * 50 }; }
   pick(clientX: number, clientY: number): { position: Vec2; id?: string; building?: string } | undefined {
@@ -675,7 +810,7 @@ export class World {
       new THREE.Vector3(player.x, 1.35, player.z),
       new THREE.Vector3(object.x, height, object.z),
     ];
-    if (sprite) points.push(new THREE.Vector3(object.x, height + sprite.scale.y * 0.25, object.z));
+    if (sprite) points.push(new THREE.Vector3(object.x, height + sprite.userData.restScale.y * 0.25, object.z));
     const scenery = this.root.children.filter(candidate => candidate.visible && candidate !== this.highlightRing
       && candidate.userData.interactable !== object.id && !(candidate instanceof THREE.InstancedMesh) && !(candidate instanceof THREE.Points));
     this.root.updateMatrixWorld(true);
@@ -690,7 +825,7 @@ export class World {
       const spread = Math.abs((player.x - object.x) * right.x + (player.z - object.z) * right.z);
       const anchors = [...points];
       if (sprite) {
-        for (const side of [-1, 1]) anchors.push(points[2].clone().addScaledVector(right, side * sprite.scale.x * 0.22));
+        for (const side of [-1, 1]) anchors.push(points[2].clone().addScaledVector(right, side * sprite.userData.restScale.x * 0.22));
       }
       const blockers = new Set<THREE.Object3D>();
       let blockedPoints = 0;
@@ -780,7 +915,11 @@ export class World {
     this.storyGhost.visible = !!shot.ghost;
     if (shot.ghost) {
       this.storyGhost.position.set(-0.45, 1.2 + (still ? 0 : Math.sin(age * 2) * 0.09), -0.55);
-      this.storyGhost.material.map = this.texture(shot.ghost);
+      if (!npcStacks.has(shot.ghost)) {
+        this.storyGhost.scale.set(1.65, 2.06, 1);
+        this.storyGhost.center.set(.5, .5);
+        this.storyGhost.material.map = this.texture(shot.ghost);
+      }
       this.storyGhost.material.color.setHex(tint);
       this.storyGhost.material.opacity = still ? 0.53 : Math.min(0.53, age * 1.5);
     }
@@ -910,6 +1049,20 @@ export class World {
     const offset = new THREE.Vector3(atBridge ? 11 : 24 - this.storyBlend * 8, 28 - this.storyBlend * 5, 34);
     offset.lerp(explorationOffset, this.interactionBlend).applyAxisAngle(upAxis, this.interactionAngle);
     this.camera.position.copy(this.cameraFocus).add(offset); this.camera.lookAt(this.cameraFocus); this.camera.updateMatrixWorld();
+    const yaw = Math.atan2(offset.x, offset.z);
+    const pitch = Math.round(Math.atan2(offset.y, Math.hypot(offset.x, offset.z)) / .075);
+    for (const sprite of this.sprites.values()) {
+      if (sprite.visible && sprite.userData.stackFrame !== undefined) this.alignStack(sprite, yaw, pitch, dt, reducedBattleMotion);
+    }
+    if (shot?.ghost && this.storyFx.visible && npcStacks.has(shot.ghost)) {
+      // The echo hovers above its landmark and faces the party as the camera orbits.
+      const ghost = this.storyGhost;
+      const position = ghost.getWorldPosition(new THREE.Vector3());
+      const heading = Math.atan2(state.position.x - position.x, state.position.z - position.z);
+      ghost.material.map = this.stackTexture(shot.ghost, 0, stackHeading(heading - yaw), pitch);
+      ghost.scale.set(1.65 * stackView.width / sliceWidth, 2.06 * stackView.height / sliceCount, 1);
+      ghost.center.set(.5, 1 - (stackView.ground + .5 - .5 * sliceCount * Math.cos(pitch * .075)) / stackView.height);
+    }
     // A roof directly above both subjects can block every angle.
     const blockers = this.interactionBlend > 0.5 ? interaction?.blockers.filter(part => part.visible) ?? [] : [];
     for (const part of blockers) part.visible = false;

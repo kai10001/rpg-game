@@ -1,7 +1,9 @@
+import { applyLayout, loadLayout, defaultLayout, layoutItem } from './map-layout';
 import './style.css';
 import './hud.css';
 import { mapView, mapPoints, mapSymbol } from './map';
 import { World } from './world';
+import { loadNpcStacks, npcStacks } from './npc-stacks';
 import { loadHeroAtlases, pixelTexture } from './sprites';
 import { enemyAttackTiming } from './enemy-motion';
 import { dialogueArtKey, ECLIPSE_FORM, enemyArtKey, TRAVELER_ART } from './character-art';
@@ -19,6 +21,7 @@ const ui = document.querySelector<HTMLDivElement>('#ui')!;
 const game = document.querySelector<HTMLDivElement>('#game')!;
 const canvas = document.querySelector<HTMLCanvasElement>('#world')!;
 const toastEl = document.querySelector<HTMLDivElement>('#toast')!;
+try { applyLayout(loadLayout()); } catch (error) { applyLayout(defaultLayout()); console.warn('改用專案地圖配置', error); }
 let world: World;
 try { world = new World(canvas); } catch (error) {
   ui.innerHTML = '<div class="fatal"><span>✧</span><h1>星燈尚未亮起</h1><p>無法啟動 WebGL。請開啟瀏覽器的硬體加速後重新載入。</p><button onclick="location.reload()">重新載入</button></div>'; throw error;
@@ -28,7 +31,13 @@ window.addEventListener('resize', resizeGame);
 window.addEventListener('orientationchange', resizeGame);
 new ResizeObserver(resizeGame).observe(game);
 const audio = new AudioDirector();
-const storage = { getItem: (key: string) => window.localStorage.getItem(key), setItem: (key: string, value: string) => window.localStorage.setItem(key, value) };
+const previewParam = new URLSearchParams(location.search).get('preview') ?? '';
+const previewZone = Object.hasOwn(ZONES, previewParam) ? previewParam as ZoneId : undefined;
+const previewSaves = new Map<string,string>();
+const storage = previewZone ? {
+  getItem: (key:string) => previewSaves.get(key) ?? null,
+  setItem: (key:string,value:string) => { previewSaves.set(key,value); },
+} : { getItem: (key: string) => window.localStorage.getItem(key), setItem: (key: string, value: string) => window.localStorage.setItem(key, value) };
 let state = newGame(); let mode: Mode = 'title'; let previousMode: Mode = 'explore'; let tab: Tab = 'journal'; let battle: Battle | null = null;
 let battleStart: GameState | null = null; let battleMenu: 'main' | 'skills' | 'items' | 'target' = 'main'; let pendingAction: Action | null = null;
 let autoAttack = false; let nextAutoAttack = 0;
@@ -328,6 +337,11 @@ function interact(object = closestObject(state)) {
 }
 function useObject(object: Interactable) {
   const id = object.id;
+  const custom = layoutItem(id);
+  if (custom?.text) {
+    talk(custom.text.split(/\r?\n/).filter(line => line.trim()).map(line => [custom.label,line]), undefined, false, undefined, {target:object});
+    return;
+  }
   const clue = FIELD_CLUES[state.zone];
   if (id === clue?.point.id) {
     talk([...clue.clues.map(text => [clue.point.label, text]), ['提示', clue.hint]]);
@@ -597,18 +611,21 @@ function titleScreen() {
     </div>
   </main>
   <div class="scene-caption"><span class="eyebrow">序章</span><h2>${ZONES.village.name}</h2><small>${ZONES.village.subtitle}</small></div>
-  <footer class="title-footer"><span>© 2026 STARLIGHT CHRONICLE</span><button data-action="menu:help">操作指南 ${icon('arrow')}</button></footer>`;
+  <footer class="title-footer"><span>© 2026 STARLIGHT CHRONICLE</span><a href="?editor" style="color:inherit">地圖編輯器</a><button data-action="menu:help">操作指南 ${icon('arrow')}</button></footer>`;
 }
 function dialoguePanel() {
   if (!dialogue) return ''; const [speaker, text] = dialogue.lines[dialogue.index];
-  const kind = dialogueArtKey(speaker, dialogue.direction?.artScene ?? dialogue.direction?.scene);
+  const kind = layoutItem(dialogue.direction?.target?.id ?? '')?.actor ?? dialogueArtKey(speaker, dialogue.direction?.artScene ?? dialogue.direction?.scene);
   const end = dialogue.index === dialogue.lines.length - 1;
   const next = end && dialogue.choices
     ? dialogue.choices.labels.map((label, index) => button(esc(label), `dialogue:choice:${index}`, 'dialogue-next')).join('')
     : button(`${end ? '繼續旅程' : '繼續'} <kbd>E</kbd> ${icon('arrow')}`, 'dialogue:next', 'dialogue-next');
   const scene = dialogue.direction?.scene;
   const caption = !dialogue.atBridge && scene && MEDIUM_TEXT[scene]?.title;
-  return `<div class="dialogue-scrim"></div><section class="dialogue-panel" role="dialog" aria-label="${esc(speaker)}的對話" aria-modal="true"><div class="dialogue-art">${kind ? portrait(kind) : icon('star')}</div><div class="dialogue-body"><div class="dialogue-heading"><h2>${esc(speaker)}</h2><span>${dialogue.index + 1} / ${dialogue.lines.length}</span></div><p tabindex="0" aria-label="對話內容">${esc(text)}</p><div class="dialogue-footer">${button('略過對話 <kbd>Esc</kbd>', 'dialogue:skip', 'text-button')}${next}</div></div></section>${caption ? `<div class="story-caption" aria-hidden="true"><span>${esc(ZONES[state.zone].name)}</span><strong>${esc(caption)}</strong></div>` : ''}`;
+  const art = kind && npcStacks.has(kind)
+    ? `<button class="dialogue-art turn-portrait" data-action="portrait-turn:${kind}" aria-label="旋轉${esc(speaker)}的肖像" title="旋轉 45°">${portrait(kind)}</button>`
+    : `<div class="dialogue-art">${kind ? portrait(kind) : icon('star')}</div>`;
+  return `<div class="dialogue-scrim"></div><section class="dialogue-panel" role="dialog" aria-label="${esc(speaker)}的對話" aria-modal="true">${art}<div class="dialogue-body"><div class="dialogue-heading"><h2>${esc(speaker)}</h2><span>${dialogue.index + 1} / ${dialogue.lines.length}</span></div><p tabindex="0" aria-label="對話內容">${esc(text)}</p><div class="dialogue-footer">${button('略過對話 <kbd>Esc</kbd>', 'dialogue:skip', 'text-button')}${next}</div></div></section>${caption ? `<div class="story-caption" aria-hidden="true"><span>${esc(ZONES[state.zone].name)}</span><strong>${esc(caption)}</strong></div>` : ''}`;
 }
 function bridgeIntro() {
   return `<div class="bridge-title"><span class="eyebrow">螢光森林 · 古橋</span><strong>古橋守木</strong><span>✧</span></div>`;
@@ -699,7 +716,7 @@ function bridgeJournal() {
 }
 function battlePanel() {
   if (!battle) return ''; const b = battle; const actor = b.heroes.find(h => h.id === currentActor(b));
-  const title = b.encounter.id === 'eclipse' ? '最後的守望' : b.encounter.required ? ENEMIES[b.encounter.enemies[0]].name : '旅途遭遇';
+  const title = layoutItem(b.encounter.id)?.label ?? (b.encounter.id === 'eclipse' ? '最後的守望' : b.encounter.required ? ENEMIES[b.encounter.enemies[0]].name : '旅途遭遇');
   let commands = '';
   if (b.status === 'victory') {
     const xp = b.encounter.enemies.reduce((sum, k) => sum + ENEMIES[k].xp, 0); const gold = b.encounter.enemies.reduce((sum, k) => sum + ENEMIES[k].gold, 0);
@@ -727,7 +744,7 @@ function battlePanel() {
   }
   const ready = b.resonance === 100 && b.heroes.every(h => h.hp > 0);
   return `<div class="battle-shade"></div><div class="battle-layout"><header class="battle-header">
-    <div><span class="battle-area">${ZONES[state.zone].name}</span><h1>${title}</h1></div>
+    <div><span class="battle-area">${ZONES[state.zone].name}</span><h1>${esc(title)}</h1></div>
     ${turnTimeline(b)}
     <div class="battle-header-controls"><button class="auto-attack${autoAttack ? ' enabled' : ''}" data-action="auto-attack" aria-pressed="${autoAttack}" ${b.status !== 'active' ? 'disabled' : ''}>${icon('sword')} ${autoAttack ? '停止自動攻擊' : '自動攻擊'} <kbd>A</kbd></button></div>
   </header>
@@ -791,7 +808,18 @@ ui.addEventListener('click', event => {
     if (action === 'puzzle-close') closePuzzle();
     return;
   }
-  if (action === 'status') { toast(target.dataset.description!); }
+  if (action === 'portrait-turn' && dialogue && npcStacks.has(a)) {
+    const turn = (Number(target.dataset.turn ?? 0) + 1) % 8;
+    const key = a + ':' + turn;
+    if (!portraits[key]) {
+      const texture = pixelTexture(a, 0, turn / 2, true);
+      portraits[key] = texture.image.toDataURL();
+      texture.dispose();
+    }
+    target.dataset.turn = String(turn);
+    target.querySelector('img')!.src = portraits[key];
+  }
+  else if (action === 'status') { toast(target.dataset.description!); }
   else if (action === 'leader') setLeader(a as HeroId,true);
   else if (action === 'lowhp') { state.settings.autoStopLowHp = !state.settings.autoStopLowHp; if (mode !== 'battle' && previousMode !== 'title') autoSave(); render(); }
   else if (action === 'auto-attack') toggleAutoAttack();
@@ -845,7 +873,7 @@ window.addEventListener('keydown', e => {
   if (mode === 'explore' && k === 'tab' && !(e.target as HTMLElement).closest('button,input,a,select,textarea,[tabindex]')) { e.preventDefault(); setLeader(state.leaderId === 'lien' ? 'loren' : 'lien'); return; }
   if (mode === 'explore' && k === 'm') { e.preventDefault(); openMenu('map'); return; }
   if (dialogue && ['e', 'enter', ' '].includes(k)) {
-    if (k !== 'e' && (e.target as HTMLElement).closest('[data-action^="dialogue:choice"]')) return;
+    if (k !== 'e' && (e.target as HTMLElement).closest('[data-action^="dialogue:choice"], [data-action^="portrait-turn:"]')) return;
     e.preventDefault(); nextLine(); return;
   }
   if (dialogue && k === 'escape') { e.preventDefault(); nextLine(true); return; }
@@ -965,11 +993,31 @@ function frame(now: number) {
   }
   if (mode === 'explore' && !document.hidden) updateMarkers(nearest);
 }
-void loadHeroAtlases().then(() => {
+void Promise.all([loadHeroAtlases(), loadNpcStacks()]).then(() => {
   for (const kind of ['lien', 'loren', ...Object.keys(TRAVELER_ART), ...Object.keys(ENEMIES), ECLIPSE_FORM]) {
     const texture = pixelTexture(kind, 0, 0, true);
     portraits[kind] = texture.image.toDataURL();
     texture.dispose();
+  }
+  if (previewZone) {
+    const revisit = previewZone === 'village' && new URLSearchParams(location.search).has('return');
+    const chosenChapter = revisit ? MEDIUM_CHAPTERS.find(c => c.exit === 'village-corridor') : MEDIUM_CHAPTERS.find(c => c.zone === previewZone);
+    for (const chapter of MEDIUM_CHAPTERS) {
+      if (chapter === chosenChapter) break;
+      for (const step of chapter.groups.flat()) {
+        finishMediumStep(state, step);
+        if (step.battle && !state.defeated.includes(step.target)) state.defeated.push(step.target);
+      }
+    }
+    state.zone = previewZone;
+    state.position = {x:0,z:8.5};
+    state.checkpoint = {zone:previewZone,position:{...state.position}};
+    state.xp = 470; refreshStats(state); healParty(state);
+    if (previewZone === 'village') finishMediumStep(state, MEDIUM_CHAPTERS[0].groups[0][0]);
+    mode='explore';
+    const back=document.createElement('a');
+    back.className='editor-return'; back.href='?editor&zone='+previewZone; back.textContent='試玩中 · 返回地圖編輯器';
+    document.body.append(back);
   }
   world.build(state); render(); requestAnimationFrame(frame);
 });
@@ -977,6 +1025,8 @@ void loadHeroAtlases().then(() => {
 if (import.meta.env.DEV) {
   Object.assign(window, { __starlight: {
     canWalk: (x: number, z: number) => world.canWalk(x, z),
+    obstacles: () => world.obstacles.map(o => ({ ...o })),
+    heading: (id: string) => world.sprites.get(id)?.userData.stackHeading as number | undefined,
     view: () => ({
       left: world.camera.left, right: world.camera.right, top: world.camera.top, bottom: world.camera.bottom,
       yaw: Math.atan2(world.camera.matrixWorld.elements[8], world.camera.matrixWorld.elements[10]),
@@ -999,7 +1049,7 @@ if (import.meta.env.DEV) {
       }
       if (options.ready) {
         const chapter = MEDIUM_CHAPTERS[chapterIndex];
-        const target = ({ forest: 'C1-05', waterway: 'C2-04', tower: 'C8-03' } as Partial<Record<ZoneId, string>>)[zone];
+        const target = ({ forest: 'C1-05', waterway: 'C2-04', station: 'C3-04', highland: 'C4-03', archive: 'C5-04', corridor: 'C7-05', tower: 'C8-03' } as Partial<Record<ZoneId, string>>)[zone];
         const prerequisiteGroups = chapter.groups.findIndex(group => group.some(step => step.scene === target));
         for (const step of chapter.groups.slice(0, Math.max(0, prerequisiteGroups)).flat()) finishMediumStep(state, step);
         Object.assign(state.mechanisms, { 'beacon-1': 1, 'beacon-2': 1, 'beacon-3': 1, 'valve-1': 1, 'valve-2': 1, 'dial-1': 2, 'dial-2': 1, 'dial-3': 3 });

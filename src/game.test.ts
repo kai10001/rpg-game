@@ -1,4 +1,5 @@
 import { test } from 'node:test';
+import { readFileSync, readdirSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { ZONES, ALL_ZONES, ENEMIES, SKILLS, type GameState, type Encounter } from './data';
 import { newGame, levelFor, partyLevel, areaObjects, heroStats, damage, startBattle, resolveAction, advanceEnemies, currentActor, finishBattle, grantFlag, bridgeClueFlag, completeBridgeQuest, revealedWeaknesses, enemyThreat, saveGame, loadGame, validSave, refreshStats, healParty, getObjective, migrateSave, applyItem, type Battle, type Action } from './game';
@@ -7,6 +8,7 @@ import { finishMediumAction, finishQuestStop, finishMediumStep, mediumDestinatio
 import { boardSaved, boardValues, checkPuzzleBoard, choosePuzzleValue, nextForestBeacon, PUZZLE_BOARDS, turnValve, valveLevel, waterDrained } from './puzzles';
 import { dialogueArtKey, ECLIPSE_FORM, enemyArtKey, NPC_ART, TRAVELER_ART } from './character-art';
 import { enemyAttackPose, enemyAttackTiming, enemyMotions, enemyPose } from './enemy-motion';
+import { enemyStackProfiles, projectEnemyStack, sculptEnemy, sliceCount, sliceDepth, sliceWidth, stackHeading, stackSteps } from './enemy-stacks';
 const fixture = (id: string): Encounter => Object.values(ZONES).flatMap(z => z.encounters).find(e => e.id === id)!;
 const ready = (xp = 160) => { const s = newGame(); s.xp = xp; refreshStats(s); healParty(s); return s; };
 
@@ -465,4 +467,135 @@ test('敵人與首領動作在命中時達到出手定格，並回到原位', ()
   const b = startBattle(ready(), fixture('f1'));
   b.round = 3; b.cursor = b.order.indexOf('enemy-0');
   assert.equal(advanceEnemies(b).events.find(event => event.type === 'damage')?.enemyMove, 'heavy');
+});
+
+test('所有地圖與對話 NPC 都有完整的 60 層透明 PNG', () => {
+  const dir = new URL('./assets/npc-stacks/', import.meta.url);
+  const files = readdirSync(dir).filter(file => file.endsWith('.png'));
+  assert.deepEqual(files.sort(), Object.keys(TRAVELER_ART).map(key => key + '.png').sort());
+  for (const file of files) {
+    const png = readFileSync(new URL(file, dir));
+    assert.equal(png.subarray(1, 4).toString(), 'PNG', file);
+    assert.equal(png.readUInt32BE(16), sliceWidth * sliceCount, file);
+    assert.equal(png.readUInt32BE(20), sliceDepth, file);
+    assert.equal(png[25], 6, file); // RGBA
+  }
+});
+
+test('每種敵人和首領形態都有能繞共同支點旋轉的切片', () => {
+  assert.deepEqual(Object.keys(enemyStackProfiles).sort(), [...Object.keys(ENEMIES), ECLIPSE_FORM].sort());
+  const front = new Uint8ClampedArray(sliceWidth * sliceCount * 4);
+  for (let y = 12; y < 54; y++) for (let x = 10; x < 38; x++) {
+    front.set([216, 156, 99, 255], (y * sliceWidth + x) * 4);
+  }
+  for (const kind of Object.keys(enemyStackProfiles)) {
+    const strip = sculptEnemy(front, kind);
+    assert.deepEqual([strip.width, strip.height, strip.count], [sliceWidth * sliceCount, sliceDepth, sliceCount]);
+    const straight = projectEnemyStack(strip, 0, .6);
+    const side = projectEnemyStack(strip, Math.PI / 2, .6);
+    assert.ok(straight.some((value, i) => i % 4 === 3 && value === 255));
+    assert.notDeepEqual(straight, side);
+    assert.deepEqual(straight, projectEnemyStack(strip, 2 * Math.PI, .6));
+    assert.throws(() => projectEnemyStack({ ...strip, width: strip.width - 1 }, 0, .6));
+  }
+  assert.equal(stackHeading(Math.PI * 2), 0);
+  assert.equal(stackHeading(-Math.PI / 2), stackSteps * 3 / 4);
+});
+
+test('地圖編輯同時更新互動、地圖與遭遇，並保留原任務及存檔', async () => {
+  const { applyLayout, parseLayout, original } = await import('./map-layout');
+  const { mapPoints } = await import('./map');
+  const { areaObjects, validSave } = await import('./game');
+  const chest = {zone:'village',kind:'chest',id:'map-'+'b'.repeat(32),label:'自訂補給',x:2,z:3};
+  const elder = {...original('elder'),label:'村中守燈人',x:4,z:5};
+  const encounter = {...original('f2'),x:6,z:-2,enemies:['slime']};
+  const layout = parseLayout(JSON.stringify({version:1,items:[elder,chest,encounter]}));
+  try {
+    applyLayout(layout);
+    const state = newGame();
+    assert.equal(areaObjects(state).find(o=>o.id==='elder')?.x,4);
+    assert.equal(mapPoints(state).find(o=>o.id==='elder')?.label,elder.label);
+    assert.equal(areaObjects(state).find(o=>o.id===chest.id)?.z,3);
+    state.discoveredObjectIds.push(chest.id);
+    state.flags.push(chest.id);
+    assert.ok(!areaObjects(state).some(o=>o.id===chest.id));
+    const { ALL_ZONES } = await import('./data');
+    assert.deepEqual(ALL_ZONES.forest.encounters.find(e=>e.id==='f2')?.enemies,['slime']);
+    applyLayout({version:1,items:[]});
+    assert.ok(validSave(state));
+    assert.equal(areaObjects(state).find(o=>o.id==='elder')?.x,-3);
+  } finally { applyLayout({version:1,items:[]}); }
+});
+
+test('地圖匯入驗證座標、重複 ID、角色外觀及主線物件', async () => {
+  const {parseLayout,original} = await import('./map-layout');
+  const elder=original('elder')!;
+  for (const items of [[{...elder,x:99}],[elder,elder],[{...elder,removed:true}],
+    [{...original('forest-elite'),enemies:['slime']}],
+    [{...elder,id:'map-'+'d'.repeat(32),actor:'unknown',text:'你好'}]]) {
+    assert.throws(()=>parseLayout(JSON.stringify({version:1,items})));
+  }
+});
+
+test('地圖尺寸、旋轉與自訂文字的邊界，以及可刪除的物件', async () => {
+  const {parseLayout,original} = await import('./map-layout');
+  const parse = (...items: object[]) => parseLayout(JSON.stringify({version:1,items}));
+  const house = original('west-house')!, id = 'map-'+'a'.repeat(32);
+  for (const scale of [.25,3]) assert.equal(parse({...house,scale}).items[0].scale,scale);
+  assert.equal(parse({...house,scale:1,angle:0}).items[0].scale,undefined);
+  assert.equal(parse({...house,angle:270}).items[0].angle,270);
+  for (const bad of [{scale:.24},{scale:3.01},{scale:'2'},{angle:45},{angle:360}]) assert.throws(() => parse({...house,...bad}));
+  for (const fixed of ['elder','village-lamp']) assert.throws(() => parse({...original(fixed),scale:2}),fixed);
+  const npc = {zone:'village',kind:'npc',id,label:'旅人',x:1,z:1,actor:'elder',text:'  第一頁\n第二頁  '};
+  assert.equal(parse(npc).items[0].text,'第一頁\n第二頁');
+  assert.equal(parse({...npc,text:'字'.repeat(1500)}).items[0].text!.length,1500);
+  for (const text of ['   ','字'.repeat(1501),undefined]) assert.throws(() => parse({...npc,text}));
+  assert.equal(parse({...npc,kind:'story',actor:undefined}).items[0].actor,undefined);
+  assert.throws(() => parse({...npc,kind:'herb'}));
+  assert.throws(() => parse({...npc,id:'map-short'}));
+  for (const gone of ['village-chest','f2','west-house','forest-river']) assert.ok(parse({...original(gone),removed:true}).items[0].removed,gone);
+  for (const kept of ['f1','forest-elite','village-lamp','forest-exit','bridge-lantern']) assert.throws(() => parse({...original(kept),removed:true}),kept);
+});
+
+test('刪除遭遇與寶箱後不再出現，損壞的瀏覽器配置會被拒絕並可退回專案配置', async () => {
+  const {applyLayout,parseLayout,original,loadLayout,defaultLayout,storageKey} = await import('./map-layout');
+  const {areaObjects} = await import('./game');
+  const {ALL_ZONES} = await import('./data');
+  const globals = globalThis as {localStorage?: unknown};
+  const previous = globals.localStorage;
+  const store = (value: string | null) => { globals.localStorage = {getItem:(key: string) => key === storageKey ? value : null}; };
+  try {
+    applyLayout(parseLayout(JSON.stringify({version:1,items:[{...original('f2'),removed:true},{...original('village-chest'),removed:true}]})));
+    assert.ok(!ALL_ZONES.forest.encounters.some(e => e.id === 'f2'));
+    assert.ok(ALL_ZONES.forest.encounters.find(e => e.id === 'forest-elite')?.required);
+    assert.ok(!areaObjects(newGame()).some(o => o.id === 'village-chest'));
+    store(null);
+    assert.deepEqual(loadLayout(),defaultLayout());
+    for (const broken of ['','{','null','[]','{"version":2,"items":[]}','{"version":1,"items":[{"id":"elder"}]}']) {
+      store(broken);
+      assert.throws(() => loadLayout(),broken);
+    }
+    const moved = JSON.stringify({version:1,items:[{...original('elder'),x:4}]});
+    store(moved);
+    assert.equal(loadLayout().items[0].x,4);
+  } finally { globals.localStorage = previous; applyLayout({version:1,items:[]}); }
+  assert.equal(ALL_ZONES.forest.encounters.length,4);
+});
+
+test('內建配置的互動點與遭遇都可抵達，被地標或水渠擋住時列出', async () => {
+  const {unreachable,footprints,original,parseLayout} = await import('./map-layout');
+  const {MEDIUM_ROUTE} = await import('./medium-content');
+  const empty = parseLayout('{"version":1,"items":[]}');
+  for (const zone of MEDIUM_ROUTE) assert.deepEqual(unreachable(empty,zone),[],zone);
+  const parse = (...items: object[]) => parseLayout(JSON.stringify({version:1,items}));
+  assert.deepEqual(unreachable(parse({...original('west-house'),scale:1.5},{...original('child'),x:-7.5,z:0}),'village'),['child']);
+  assert.deepEqual(unreachable(parse({...original('west-house'),scale:1.5}),'village'),[]);
+  const walled = ['crossing--4--6','crossing--4-0','crossing--4-6'].map(id => ({...original(id),removed:true}));
+  const lost = unreachable(parse(...walled),'waterway');
+  for (const id of ['valve-1','waterway-chest','loren-memory','waterway-names']) assert.ok(lost.includes(id),id);
+  assert.ok(!lost.includes('valve-2') && !lost.includes('water-elite'));
+  assert.equal(unreachable(parse({...original('village-tower'),x:0,z:8.5}),'village')[0],'');
+  const turned = footprints(parse({...original('platform-car'),angle:90,scale:2}),'station').find(o => o.x === 11.25)!;
+  assert.deepEqual([turned.w,turned.d],[10.2,4.4]);
+  assert.equal(footprints(parse({...original('platform-car'),removed:true}),'station').length,1);
 });

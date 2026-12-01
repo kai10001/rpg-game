@@ -145,6 +145,7 @@ async (page) => {
   };
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.goto('http://localhost:5173');
+  await page.getByRole('button', { name: '啟程 BEGIN YOUR JOURNEY' }).waitFor();
   await page.keyboard.press('Escape');
   await page.getByRole('switch', { name: '減少動態效果' }).click();
   await page.getByRole('button', { name: '輕盈', exact: true }).click();

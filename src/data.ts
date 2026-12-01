@@ -19,7 +19,7 @@ export interface Interactable extends Vec2 {
   id: string; label: string; takeOnRead?: boolean;
   kind: 'npc' | 'lamp' | 'mechanism' | 'chest' | 'herb' | 'memory' | 'exit' | 'back' | 'lore' | 'clue' | 'story';
 }
-export interface Encounter extends Vec2 { id: string; enemies: string[]; required?: boolean; }
+export interface Encounter extends Vec2 { label?: string; id: string; enemies: string[]; required?: boolean; }
 export interface Zone { id: ZoneId; name: string; subtitle: string; chapter: string; description: string; color: string; objects: Interactable[]; encounters: Encounter[]; }
 export const ZONES: Record<ShortZoneId, Zone> = {
   village: {

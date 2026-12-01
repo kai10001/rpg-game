@@ -33,6 +33,15 @@
 
 地圖、對話與戰鬥沿用靛藍描邊、分層像素色塊與少量黃銅亮點。布料、木、鏽鐵、紙和靈光各有不同的明暗與邊緣。角色縮到地圖比例時，先看剪影，再看道具，最後才靠配色辨認。兩位主角仍使用上方圖集。
 
+25 位 NPC 以莉恩與洛恩的像素原稿為畫風參考，由內建 ImageGen 逐人重繪。每位角色都有正面、右側、背面與左側，保留原有服裝、道具和回憶配色。[四視角像素原稿](npc-views/)已對齊腳底並縮至遊戲解析度。
+
+<details>
+<summary>NPC 重繪共用提示</summary>
+
+> Use case: style-transfer. Redraw one character from the existing NPC lineup to match the two reference heroes in this original HD-2D RPG. Keep the character's outfit, hair, equipment and palette as described in the roster below. Match the heroes' cool near-black outlines, clustered upper-left highlights, hue-shifted shadows, earthy colors, expressive small faces and defined cloth folds. Keep a head-to-height ratio of roughly one third, with articulated boots. Deliver four orthographic views of the same full-body standing pose in a transparent 2 × 2 sheet: front, right profile, back, left profile. Use the same scale and keep props on the same side of the body. Use hard square pixel clusters at roughly 54 native pixels tall with comfortable gutters. No ground shadows, lettering, grids, scenery or additional characters.
+
+</details>
+
 ### 地圖上的 NPC
 
 [地圖居民像素圖稿](npc-roster.png)
@@ -102,7 +111,7 @@
 | 無光的守鐘人 | 冷銀半面甲和沉重鐘形長袍，胸前一道收攏的星痕，呼應洛恩。 |
 | 守鐘人的最後長夜 | 長袍與面甲保留，裂開的銅橙鐘圈、擴散的火紋及暖色星痕形成第二階段剪影。變身過場、戰鬥和行動列共用此形態。 |
 
-以上圖稿來自遊戲使用的 48 × 60 像素繪圖。繪圖與變體在 `src/sprites.ts`，服裝配色、人物對話別名及首領階段在 `src/character-art.ts`。
+圖稿展示遊戲切片投影的正面、側面與背面。敵人與首領以 48 × 60 像素動作稿生成。`src/character-art.ts` 記錄服裝配色、對話別名與首領階段。
 
 ### 敵人與首領動作
 
@@ -126,3 +135,13 @@
 | 守鐘人的最後長夜 | 裂鐘圈的火光沿輪廓跳動，躍起出手，落下時火屑仍留在鐘圈周圍。 |
 
 各角色的節奏和位移在 `src/enemy-motion.ts`，對應像素姿勢在 `src/sprites.ts`。
+
+### 可旋轉像素切片
+
+[NPC 切片圖檔](../../src/assets/npc-stacks/)包含 12 位地圖居民及 13 位對話與回憶人物。每人一張 2,880 × 40 的透明 PNG，由左至右為腳底到頭頂的 60 層，每層 48 × 40。以公用地面中心旋轉，衣物、髮型、手持道具及背包各自有實際厚度。遊戲中的地圖居民會轉向接近的隊伍，三位回憶角色沿用劇情光色。點對話肖像可逐次轉動 45 度。
+
+從專案根目錄執行 `python3 scripts/pack-npc-stacks.py` 可用四視角像素原稿重建切片 PNG，需要 Pillow、NumPy 及專案的 Node 依賴。[NPC 切片產生器](../../scripts/pack-npc-stacks.py)用角色設定保留身體與道具的厚度，再將四個視角的輪廓與色塊投影到切片上。
+
+場上的六種一般敵人、七位首領與守鐘人第二形態均用逐層像素繪製。以 48 × 60 的原始動作稿建立 60 層切片，單層為 48 × 40。待機、蓄力、出手、收勢、受擊和破盾沿用同一地面支點。探險遇到旅人時，敵人會轉向旅人，戰鬥出手時會轉向目標，收勢再回到容易辨識的斜角。減少動態效果會停住角色的轉向。
+
+`src/enemy-stacks.ts` 定義敵人的厚度與側背配色。`src/sprite-stacks.ts` 負責 NPC 與敵人共用的切片投影。遠近取景沿用遊戲的 Three.js 場景，切片經最近鄰取樣後合成為角色貼圖。

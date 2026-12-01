@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { ENEMIES } from './data';
 import { ECLIPSE_FORM, TRAVELER_ART } from './character-art';
+import { npcStacks } from './npc-stacks';
+import { projectStack, stackView, type SliceStrip } from './sprite-stacks';
 import { enemyPose } from './enemy-motion';
 import lienAtlas from './assets/lien-sprites.png';
 import lorenAtlas from './assets/loren-sprites.png';
@@ -17,6 +19,15 @@ export async function loadHeroAtlases() {
       heroAtlases[id as keyof typeof heroAtlasUrls] = image;
     }
   }));
+}
+
+export function stackCanvas(strip: SliceStrip, angle: number, elevation: number) {
+  const canvas = document.createElement('canvas');
+  canvas.width = stackView.width;
+  canvas.height = stackView.height;
+  const rgba = projectStack(strip, angle, elevation);
+  canvas.getContext('2d')!.putImageData(new ImageData(rgba, canvas.width, canvas.height), 0, 0);
+  return canvas;
 }
 
 export function pixelTexture(kind: string, frame = 0, direction = 0, portrait = false): THREE.CanvasTexture {
@@ -40,6 +51,14 @@ export function pixelTexture(kind: string, frame = 0, direction = 0, portrait = 
   canvas.width = 48;
   canvas.height = 60;
   const context = canvas.getContext('2d')!;
+  const strip = npcStacks.get(kind);
+  if (strip) {
+    const view = stackCanvas(strip, direction * Math.PI / 2 + (portrait ? .13 : 0), .48);
+    context.imageSmoothingEnabled = false;
+    if (portrait) context.drawImage(view, 15, 12, 38, 47.5, 0, 0, 48, 60);
+    else context.drawImage(view, 10, 11, 48, 60, 0, 0, 48, 60);
+    return nearestTexture(canvas);
+  }
   const npc = TRAVELER_ART[kind];
   if (npc || kind === 'lien' || kind === 'loren') {
     if (direction === 3) { context.translate(48, 0); context.scale(-1, 1); }
@@ -51,7 +70,7 @@ export function pixelTexture(kind: string, frame = 0, direction = 0, portrait = 
   return nearestTexture(canvas);
 }
 
-function nearestTexture(canvas: HTMLCanvasElement) {
+export function nearestTexture(canvas: HTMLCanvasElement) {
   const texture = new THREE.CanvasTexture(canvas);
   texture.magFilter = texture.minFilter = THREE.NearestFilter;
   texture.colorSpace = THREE.SRGBColorSpace;

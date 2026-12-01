@@ -9,7 +9,7 @@ export function mapSymbol(kind: string, id: string, main: boolean) {
 }
 export function mapPoints(state: GameState) {
   const targets = getObjective(state).targetIds;
-  return [...visibleMapObjects(state), ...ZONES[state.zone].encounters.filter(e=>targets.includes(e.id)&&!state.defeated.includes(e.id)).map(e=>({...e,kind:'enemy',label:ENEMIES[e.enemies[0]].name}))];
+  return [...visibleMapObjects(state), ...ZONES[state.zone].encounters.filter(e=>targets.includes(e.id)&&!state.defeated.includes(e.id)).map(e=>({...e,kind:'enemy',label:e.label ?? ENEMIES[e.enemies[0]].name}))];
 }
 export function mapView(state: GameState, world: World) {
   let zones = cache.get(world); if (!zones) { zones=new Map(); cache.set(world,zones); }
