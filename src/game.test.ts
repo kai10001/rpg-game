@@ -8,7 +8,6 @@ import { finishMediumAction, finishQuestStop, finishMediumStep, mediumDestinatio
 import { boardSaved, boardValues, checkPuzzleBoard, choosePuzzleValue, nextForestBeacon, PUZZLE_BOARDS, turnValve, valveLevel, waterDrained } from './puzzles';
 import { dialogueArtKey, ECLIPSE_FORM, enemyArtKey, NPC_ART, TRAVELER_ART } from './character-art';
 import { enemyAttackPose, enemyAttackTiming, enemyMotions, enemyPose } from './enemy-motion';
-import { enemyStackProfiles, projectEnemyStack, sculptEnemy, sliceCount, sliceDepth, sliceWidth, stackHeading, stackSteps } from './enemy-stacks';
 const fixture = (id: string): Encounter => Object.values(ZONES).flatMap(z => z.encounters).find(e => e.id === id)!;
 const ready = (xp = 160) => { const s = newGame(); s.xp = xp; refreshStats(s); healParty(s); return s; };
 
@@ -469,37 +468,18 @@ test('敵人與首領動作在命中時達到出手定格，並回到原位', ()
   assert.equal(advanceEnemies(b).events.find(event => event.type === 'damage')?.enemyMove, 'heavy');
 });
 
-test('所有地圖與對話 NPC 都有完整的 60 層透明 PNG', () => {
-  const dir = new URL('./assets/npc-stacks/', import.meta.url);
-  const files = readdirSync(dir).filter(file => file.endsWith('.png'));
-  assert.deepEqual(files.sort(), Object.keys(TRAVELER_ART).map(key => key + '.png').sort());
-  for (const file of files) {
-    const png = readFileSync(new URL(file, dir));
-    assert.equal(png.subarray(1, 4).toString(), 'PNG', file);
-    assert.equal(png.readUInt32BE(16), sliceWidth * sliceCount, file);
-    assert.equal(png.readUInt32BE(20), sliceDepth, file);
-    assert.equal(png[25], 6, file); // RGBA
+test('每位 NPC 及每個敵人形態都有四方向透明像素圖集', () => {
+  const directory = new URL('./assets/characters/', import.meta.url);
+  const roster = [...Object.keys(TRAVELER_ART), ...Object.keys(ENEMIES), ECLIPSE_FORM];
+  const files = readdirSync(directory).filter(file => file.endsWith('.png'));
+  assert.deepEqual(files.sort(), roster.map(id => id + '.png').sort());
+  for (const id of roster) {
+    const png = readFileSync(new URL(id + '.png', directory));
+    assert.equal(png.subarray(1, 4).toString(), 'PNG', id);
+    assert.equal(png.readUInt32BE(16), Object.hasOwn(TRAVELER_ART, id) ? 52 : 104, id);
+    assert.equal(png.readUInt32BE(20), 64 * 4, id);
+    assert.equal(png[25], 6, id);
   }
-});
-
-test('每種敵人和首領形態都有能繞共同支點旋轉的切片', () => {
-  assert.deepEqual(Object.keys(enemyStackProfiles).sort(), [...Object.keys(ENEMIES), ECLIPSE_FORM].sort());
-  const front = new Uint8ClampedArray(sliceWidth * sliceCount * 4);
-  for (let y = 12; y < 54; y++) for (let x = 10; x < 38; x++) {
-    front.set([216, 156, 99, 255], (y * sliceWidth + x) * 4);
-  }
-  for (const kind of Object.keys(enemyStackProfiles)) {
-    const strip = sculptEnemy(front, kind);
-    assert.deepEqual([strip.width, strip.height, strip.count], [sliceWidth * sliceCount, sliceDepth, sliceCount]);
-    const straight = projectEnemyStack(strip, 0, .6);
-    const side = projectEnemyStack(strip, Math.PI / 2, .6);
-    assert.ok(straight.some((value, i) => i % 4 === 3 && value === 255));
-    assert.notDeepEqual(straight, side);
-    assert.deepEqual(straight, projectEnemyStack(strip, 2 * Math.PI, .6));
-    assert.throws(() => projectEnemyStack({ ...strip, width: strip.width - 1 }, 0, .6));
-  }
-  assert.equal(stackHeading(Math.PI * 2), 0);
-  assert.equal(stackHeading(-Math.PI / 2), stackSteps * 3 / 4);
 });
 
 test('地圖編輯同時更新互動、地圖與遭遇，並保留原任務及存檔', async () => {

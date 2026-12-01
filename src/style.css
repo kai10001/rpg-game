@@ -359,8 +359,6 @@
   [data-story-tone] .dialogue-art { display: none; }
 }
 
-.turn-portrait { position: relative; padding: 0; cursor: pointer; color: var(--gold); }
-.turn-portrait::after { content: '⟳'; position: absolute; bottom: 0; right: 3px; font: 16px/1 sans-serif; text-shadow: 0 1px 2px #151e2e; }
 @container game (max-width: 900px) {
   .dialogue-art:has(>.portrait) {
     display: grid;

@@ -169,7 +169,6 @@ npx --yes --package @playwright/cli@0.1.23 playwright-cli run-code --filename sc
 
 ```sh
 npx --yes --package @playwright/cli@0.1.23 playwright-cli run-code --filename scripts/editor-qa.js
-npx --yes --package @playwright/cli@0.1.23 playwright-cli run-code --filename scripts/stacks-qa.js
 ```
 
 `editor-qa.js` 會清除並改寫瀏覽器的地圖配置與存檔，請在測試用的瀏覽器執行。若腳本中途失敗而編輯器留有未儲存的修改，先關閉再重新開啟測試瀏覽器。
@@ -209,3 +208,10 @@ npx --yes --package @playwright/cli@0.1.23 playwright-cli run-code --filename sc
 - `browser-smoke.js` 與 `browser-recovery.js` 在優化前的程式上就會失敗（找不到技能按鈕；開發入口尚未就緒就被呼叫），這次沒有處理。
 - 未做：`render()` 內的暫時向量重複使用與主畫布 `antialias` 調整，預期收益量不出來。主程式包拆分不在這次範圍。
 - 未驗證：GPU 繪製時間、實體手機與低階內顯。CPU 降速只模擬較慢的處理器。
+
+
+## 2026-12-02 四方向 2D 角色圖集
+
+- `npm test` 36 項通過，驗證角色圖集涵蓋 25 位 NPC、13 種敵人與首領及守鐘人第二形態。正式建置通過。
+- Chrome 逐格核對 39 套圖集的 212 個圖格與遊戲實際讀取的影像。
+- `scripts/characters-qa.js` 通過 8 項檢查，涵蓋居民換向、減少動態效果、固定對話肖像、13 種敵人與首領的遭遇、攻防流程和圖集載入備援。

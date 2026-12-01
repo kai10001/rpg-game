@@ -1,48 +1,54 @@
 import * as THREE from 'three';
 import { ENEMIES } from './data';
 import { ECLIPSE_FORM, TRAVELER_ART } from './character-art';
-import { npcStacks } from './npc-stacks';
-import { projectStack, stackView, type SliceStrip } from './sprite-stacks';
 import { enemyPose } from './enemy-motion';
 import lienAtlas from './assets/lien-sprites.png';
 import lorenAtlas from './assets/loren-sprites.png';
 
 const heroAtlasUrls = { lien: lienAtlas, loren: lorenAtlas };
-const heroAtlases: Partial<Record<keyof typeof heroAtlasUrls, HTMLImageElement>> = {};
-const heroCell = { width: 52, height: 64, count: 4 };
-export async function loadHeroAtlases() {
-  await Promise.allSettled(Object.entries(heroAtlasUrls).map(async ([id, url]) => {
-    const image = new Image();
-    image.src = url;
-    await image.decode();
-    if (image.naturalWidth === heroCell.width * heroCell.count && image.naturalHeight === heroCell.height * heroCell.count) {
-      heroAtlases[id as keyof typeof heroAtlasUrls] = image;
+const characterUrls = import.meta.glob<string>('./assets/characters/*.png', { eager: true, import: 'default' });
+const { width, height } = { width: 52, height: 64 };
+const atlases = new Map<string, HTMLImageElement>();
+
+export async function loadCharacterAtlases() {
+  const atlasUrls = [
+    ...Object.entries(heroAtlasUrls),
+    ...Object.entries(characterUrls).map(([path, url]) => [path.slice(path.lastIndexOf('/') + 1, -4), url]),
+  ];
+  await Promise.all(atlasUrls.map(async ([id, url]) => {
+    const columns = Object.hasOwn(heroAtlasUrls, id) ? 4 : Object.hasOwn(TRAVELER_ART, id) ? 1 : 2;
+    try {
+      const image = new Image();
+      image.src = url;
+      await image.decode();
+      if (image.naturalWidth !== width * columns || image.naturalHeight !== height * 4) {
+        throw new Error('Invalid character atlas dimensions');
+      }
+      atlases.set(id, image);
+    } catch (error) {
+      console.warn('無法載入角色圖集，改用備用像素圖', id, error);
     }
   }));
 }
 
-export function stackCanvas(strip: SliceStrip, angle: number, elevation: number) {
-  const canvas = document.createElement('canvas');
-  canvas.width = stackView.width;
-  canvas.height = stackView.height;
-  const rgba = projectStack(strip, angle, elevation);
-  canvas.getContext('2d')!.putImageData(new ImageData(rgba, canvas.width, canvas.height), 0, 0);
-  return canvas;
-}
-
 export function pixelTexture(kind: string, frame = 0, direction = 0, portrait = false): THREE.CanvasTexture {
-  const atlas = heroAtlases[kind as keyof typeof heroAtlasUrls];
+  const atlas = atlases.get(kind);
   if (atlas) {
     const canvas = document.createElement('canvas');
-    const { width, height } = heroCell;
     canvas.width = width;
     canvas.height = height;
     const context = canvas.getContext('2d')!;
     context.imageSmoothingEnabled = false;
     if (portrait) {
-      context.drawImage(atlas, 8, 3, 36, 39, 2, 0, 48, 52);
+      if (Object.hasOwn(heroAtlasUrls, kind) || Object.hasOwn(TRAVELER_ART, kind)) {
+        context.drawImage(atlas, 8, 3, 36, 39, 2, 0, 48, 52);
+      } else {
+        context.drawImage(atlas, 0, 0, width, height, 0, 0, width, height);
+      }
     } else {
-      const column = frame === 4 ? 3 : [0, 1, 0, 2][frame];
+      const column = Object.hasOwn(heroAtlasUrls, kind)
+        ? frame === 4 ? 3 : [0, 1, 0, 2][frame]
+        : atlas.naturalWidth === width * 2 && frame === enemyPose.strike ? 1 : 0;
       context.drawImage(atlas, column * width, direction * height, width, height, 0, 0, width, height);
     }
     return nearestTexture(canvas);
@@ -51,14 +57,6 @@ export function pixelTexture(kind: string, frame = 0, direction = 0, portrait = 
   canvas.width = 48;
   canvas.height = 60;
   const context = canvas.getContext('2d')!;
-  const strip = npcStacks.get(kind);
-  if (strip) {
-    const view = stackCanvas(strip, direction * Math.PI / 2 + (portrait ? .13 : 0), .48);
-    context.imageSmoothingEnabled = false;
-    if (portrait) context.drawImage(view, 15, 12, 38, 47.5, 0, 0, 48, 60);
-    else context.drawImage(view, 10, 11, 48, 60, 0, 0, 48, 60);
-    return nearestTexture(canvas);
-  }
   const npc = TRAVELER_ART[kind];
   if (npc || kind === 'lien' || kind === 'loren') {
     if (direction === 3) { context.translate(48, 0); context.scale(-1, 1); }

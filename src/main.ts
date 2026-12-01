@@ -3,8 +3,7 @@ import './style.css';
 import './hud.css';
 import { mapView, mapPoints, mapSymbol } from './map';
 import { World } from './world';
-import { loadNpcStacks, npcStacks } from './npc-stacks';
-import { loadHeroAtlases, pixelTexture } from './sprites';
+import { loadCharacterAtlases, pixelTexture } from './sprites';
 import { enemyAttackTiming } from './enemy-motion';
 import { dialogueArtKey, ECLIPSE_FORM, enemyArtKey, TRAVELER_ART } from './character-art';
 import { AudioDirector } from './audio';
@@ -623,9 +622,7 @@ function dialoguePanel() {
     : button(`${end ? '繼續旅程' : '繼續'} <kbd>E</kbd> ${icon('arrow')}`, 'dialogue:next', 'dialogue-next');
   const scene = dialogue.direction?.scene;
   const caption = !dialogue.atBridge && scene && MEDIUM_TEXT[scene]?.title;
-  const art = kind && npcStacks.has(kind)
-    ? `<button class="dialogue-art turn-portrait" data-action="portrait-turn:${kind}" aria-label="旋轉${esc(speaker)}的肖像" title="旋轉 45°">${portrait(kind)}</button>`
-    : `<div class="dialogue-art">${kind ? portrait(kind) : icon('star')}</div>`;
+  const art = `<div class="dialogue-art">${kind ? portrait(kind) : icon('star')}</div>`;
   return `<div class="dialogue-scrim"></div><section class="dialogue-panel" role="dialog" aria-label="${esc(speaker)}的對話" aria-modal="true">${art}<div class="dialogue-body"><div class="dialogue-heading"><h2>${esc(speaker)}</h2><span>${dialogue.index + 1} / ${dialogue.lines.length}</span></div><p tabindex="0" aria-label="對話內容">${esc(text)}</p><div class="dialogue-footer">${button('略過對話 <kbd>Esc</kbd>', 'dialogue:skip', 'text-button')}${next}</div></div></section>${caption ? `<div class="story-caption" aria-hidden="true"><span>${esc(ZONES[state.zone].name)}</span><strong>${esc(caption)}</strong></div>` : ''}`;
 }
 function bridgeIntro() {
@@ -809,18 +806,7 @@ ui.addEventListener('click', event => {
     if (action === 'puzzle-close') closePuzzle();
     return;
   }
-  if (action === 'portrait-turn' && dialogue && npcStacks.has(a)) {
-    const turn = (Number(target.dataset.turn ?? 0) + 1) % 8;
-    const key = a + ':' + turn;
-    if (!portraits[key]) {
-      const texture = pixelTexture(a, 0, turn / 2, true);
-      portraits[key] = texture.image.toDataURL();
-      texture.dispose();
-    }
-    target.dataset.turn = String(turn);
-    target.querySelector('img')!.src = portraits[key];
-  }
-  else if (action === 'status') { toast(target.dataset.description!); }
+  if (action === 'status') { toast(target.dataset.description!); }
   else if (action === 'leader') setLeader(a as HeroId,true);
   else if (action === 'lowhp') { state.settings.autoStopLowHp = !state.settings.autoStopLowHp; if (mode !== 'battle' && previousMode !== 'title') autoSave(); render(); }
   else if (action === 'auto-attack') toggleAutoAttack();
@@ -874,7 +860,7 @@ window.addEventListener('keydown', e => {
   if (mode === 'explore' && k === 'tab' && !(e.target as HTMLElement).closest('button,input,a,select,textarea,[tabindex]')) { e.preventDefault(); setLeader(state.leaderId === 'lien' ? 'loren' : 'lien'); return; }
   if (mode === 'explore' && k === 'm') { e.preventDefault(); openMenu('map'); return; }
   if (dialogue && ['e', 'enter', ' '].includes(k)) {
-    if (k !== 'e' && (e.target as HTMLElement).closest('[data-action^="dialogue:choice"], [data-action^="portrait-turn:"]')) return;
+    if (k !== 'e' && (e.target as HTMLElement).closest('[data-action^="dialogue:choice"]')) return;
     e.preventDefault(); nextLine(); return;
   }
   if (dialogue && k === 'escape') { e.preventDefault(); nextLine(true); return; }
@@ -1018,7 +1004,7 @@ function frame(now: number) {
   if (mode === 'explore' && !document.hidden) updateMarkers(nearest);
   if (import.meta.env.DEV) { frameCosts.push(performance.now() - began); if (frameCosts.length > 240) { frameCosts.shift(); frameGaps.shift(); } }
 }
-void Promise.all([loadHeroAtlases(), loadNpcStacks()]).then(() => {
+void loadCharacterAtlases().then(() => {
   for (const kind of ['lien', 'loren', ...Object.keys(TRAVELER_ART), ...Object.keys(ENEMIES), ECLIPSE_FORM]) {
     const texture = pixelTexture(kind, 0, 0, true);
     portraits[kind] = texture.image.toDataURL();
@@ -1059,7 +1045,7 @@ if (import.meta.env.DEV) {
       const { render, memory } = world.renderer.info;
       return { frames: frameCosts.length, script: summary(frameCosts), gap: summary(frameGaps), calls: render.calls, triangles: render.triangles, geometries: memory.geometries, textures: memory.textures };
     },
-    heading: (id: string) => world.sprites.get(id)?.userData.stackHeading as number | undefined,
+    facing: (id: string) => world.sprites.get(id)?.userData.facing as number | undefined,
     view: () => ({
       left: world.camera.left, right: world.camera.right, top: world.camera.top, bottom: world.camera.bottom,
       yaw: Math.atan2(world.camera.matrixWorld.elements[8], world.camera.matrixWorld.elements[10]),

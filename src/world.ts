@@ -21,10 +21,7 @@ const storyLighting: Record<StoryTone, { color: number; light: number; sun: numb
   shadow: { color: 0xad99fa, light: 18, sun: 0.9, sky: 1.25 },
   dawn: { color: 0xffcf81, light: 46, sun: 4.2, sky: 2.5 },
 };
-import { nearestTexture, pixelTexture, stackCanvas } from './sprites';
-import { sculptEnemy } from './enemy-stacks';
-import { stackHeading, stackSteps, stackView, sliceWidth, sliceCount, type SliceStrip } from './sprite-stacks';
-import { npcStacks } from './npc-stacks';
+import { pixelTexture } from './sprites';
 import { enemyAttackPose, enemyAttackTiming, enemyMotions, enemyPose, type EnemyMove } from './enemy-motion';
 import { enemyArtKey, NPC_ART } from './character-art';
 import { areaArt, lantern } from './art';
@@ -42,8 +39,6 @@ export class World {
   root = new THREE.Group(); actorRoot = new THREE.Group(); obstacles: Obstacle[] = []; mapRoads: Obstacle[] = []; mapWater: Obstacle[] = []; private highlightRing?: THREE.Mesh; sprites = new Map<string, THREE.Sprite>();
   player!: THREE.Sprite; companion!: THREE.Sprite; particles!: THREE.Points; water: THREE.Mesh[] = []; lamps = new Map<string, THREE.Group>();
   clock = new THREE.Clock(); private objects: Interactable[] = []; private battle = false; private tex = new Map<string, THREE.CanvasTexture>(); private materials = new Map<string, THREE.MeshStandardMaterial>();
-  private readonly enemyStrips = new Map<string, SliceStrip>();
-  private readonly stackViews = new Map<string, THREE.CanvasTexture>();
   private combatFx: { sprite: THREE.Sprite; start: number; duration: number; effect: CombatVisual; phase: 'cast' | 'impact'; from: THREE.Vector3; to: THREE.Vector3 }[] = [];
   private noise?: THREE.CanvasTexture; private effects: { sprite: THREE.Sprite; start: number; y: number }[] = [];
   private target = new THREE.Vector3(); private cameraFocus = new THREE.Vector3(); private quality: 'high' | 'low' = 'high'; private reduced = false;
@@ -118,41 +113,10 @@ export class World {
     const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r * 1.1, h, segments), this.material(color)); m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true; parent.add(m); return m;
   }
   private texture(kind: string, frame = 0, direction = 0) { const key = `${kind}-${frame}-${direction}`; if (!this.tex.has(key)) this.tex.set(key, pixelTexture(kind, frame, direction)); return this.tex.get(key)!; }
-  private stackTexture(kind: string, pose: number, turn: number, pitch: number) {
-    const poseKey = kind + ':' + pose;
-    const key = poseKey + ':' + turn + ':' + pitch;
-    const cached = this.stackViews.get(key);
-    if (cached) {
-      this.stackViews.delete(key);
-      this.stackViews.set(key, cached);
-      return cached;
-    }
-    let strip = npcStacks.get(kind) ?? this.enemyStrips.get(poseKey);
-    if (!strip) {
-      const front = this.texture(kind, pose).image as HTMLCanvasElement;
-      const pixels = front.getContext('2d')!.getImageData(0, 0, front.width, front.height).data;
-      strip = sculptEnemy(pixels, kind);
-      this.enemyStrips.set(poseKey, strip);
-    }
-    const canvas = stackCanvas(strip, turn * Math.PI * 2 / stackSteps, pitch * .075);
-    const texture = nearestTexture(canvas);
-    this.stackViews.set(key, texture);
-    if (this.stackViews.size > 400) {
-      const oldest = this.stackViews.keys().next().value!;
-      this.stackViews.get(oldest)!.dispose();
-      this.stackViews.delete(oldest);
-    }
-    return texture;
-  }
   private sprite(kind: string, x: number, z: number, id: string, scale = 1) {
-    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: npcStacks.has(kind) ? this.stackTexture(kind, 0, 0, 8) : this.texture(kind), depthWrite: false, alphaTest: 0.1 }));
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.texture(kind), depthWrite: false, alphaTest: 0.1 }));
     s.scale.set(1.5 * scale, 1.875 * scale, 1); s.position.set(x, 0.98 * scale, z); this.actorRoot.add(s); this.sprites.set(id, s);
     const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.38 * scale, 12), new THREE.MeshBasicMaterial({ color: 0x132f32, transparent: true, opacity: 0.35, depthWrite: false })); shadow.rotation.x = -Math.PI / 2; shadow.position.set(x, 0.055, z); this.actorRoot.add(shadow); s.userData.shadow = shadow; s.userData.kind = kind; s.userData.restPosition = s.position.clone(); s.userData.restScale = s.scale.clone();
-    if (npcStacks.has(kind)) {
-      s.userData.stackFrame = 0;
-      s.scale.x *= stackView.width / sliceWidth;
-      s.scale.y *= stackView.height / sliceCount;
-    }
     return s;
   }
   private lamp(x: number, z: number, id: string, blue = false) {
@@ -249,7 +213,6 @@ export class World {
   }
   build(state: GameState, keepCamera = false) {
     this.endInteraction();
-    this.enemyStrips.clear();
     this.disposeGroup(this.root); this.disposeGroup(this.actorRoot); this.sprites.clear(); this.effects.forEach(e => { e.sprite.material.map?.dispose(); e.sprite.material.dispose(); }); this.effects = []; this.combatFx = []; this.obstacles = []; this.mapRoads = [{x:0,z:0,w:2.8,d:22},{x:0,z:1.8,w:22,d:2.8}]; this.mapWater = []; this.water = []; this.lamps.clear(); this.objects = areaObjects(state); this.battle = false; this.beams = []; this.gate = undefined;
     const rng = seeded(ZONE_ORDER_INDEX[state.zone] * 77 + 50); const zone = state.zone;
     const art = areaArt[zone];
@@ -635,7 +598,6 @@ export class World {
   get reducedBattleMotion() { return this.reduced || this.motionPreference.matches; }
   canWalk(x: number, z: number) { return Math.abs(x) < 14 && Math.abs(z) < 11 && !this.obstacles.some(o => Math.abs(x - o.x) < o.w / 2 + 0.25 && Math.abs(z - o.z) < o.d / 2 + 0.25); }
   showBattle(b: Battle) {
-    this.enemyStrips.clear();
     this.battle = true; this.disposeGroup(this.actorRoot); this.sprites.clear(); this.combatFx = []; this.effects.forEach(e => e.sprite.material.map?.dispose()); this.effects = [];
     this.sprite('lien', -3.5, 3.8, 'lien', 1.4); this.sprite('loren', -1, 5.5, 'loren', 1.4);
     b.enemies.forEach((e, i) => this.sprite(e.template, 2.4 + i * 2, -0.5 - i * 1.7, e.id, e.template === 'eclipse' ? 3 : b.encounter.required ? 2.5 : 1.8));
@@ -733,7 +695,7 @@ export class World {
     }
   }
   private animateEnemy(s: THREE.Sprite, motion: (typeof enemyMotions)[string], t: number, charge: boolean, still: boolean, screenRight: THREE.Vector3) {
-    const { restPosition, restScale, kind, attack, hit, defeatedAt, broken } = s.userData;
+    const { restPosition, restScale, attack, hit, defeatedAt, broken } = s.userData;
     const idle = motion.idle;
     const beat = (t + restPosition.x * 0.21) / idle.period;
     const pulse = (1 - Math.cos(beat * Math.PI * 2)) * .5;
@@ -769,38 +731,26 @@ export class World {
       tilt = Math.sin(beat * Math.PI * 2) * (idle.tilt ?? 0);
       squash = pulse * (idle.squash ?? 0);
     }
-    s.scale.set(restScale.x * (1 - .46 * squash) * stackView.width / sliceWidth,
-      restScale.y * (1 + squash) * stackView.height / sliceCount, 1);
+    s.scale.set(restScale.x * (1 - .46 * squash), restScale.y * (1 + squash), 1);
     s.position.y += lift + restPosition.y * squash;
     s.material.rotation = tilt;
-    s.userData.stackFrame = frame;
+    s.userData.pose = frame;
   }
-  private alignStack(sprite: THREE.Sprite, yaw: number, pitch: number, dt: number, still: boolean) {
-    const { kind, stackFrame, attack, restScale, restPosition } = sprite.userData;
+  private faceActor(sprite: THREE.Sprite, still: boolean) {
+    const { kind, pose, attack, restPosition } = sprite.userData;
     const focus = this.battle ? this.sprites.get('lien')?.position : this.player?.position;
     const dx = focus ? focus.x - restPosition.x : 0;
     const dz = focus ? focus.z - restPosition.z : 0;
-    const watch = this.battle || dx * dx + dz * dz < 64;
-    const front = Math.atan2(explorationOffset.x, explorationOffset.z);
-    let aim = watch && (dx || dz) ? Math.atan2(dx, dz) : front;
-    if (attack?.heading.lengthSq()) aim = Math.atan2(attack.heading.x, attack.heading.z);
-    else if (this.battle) {
-      // Keep the armor, face and raised limbs legible at rest, including on narrow screens.
-      const angle = Math.atan2(Math.sin(aim - yaw), Math.cos(aim - yaw));
-      aim = yaw + THREE.MathUtils.clamp(angle, -Math.PI / 4, Math.PI / 4);
+    const close = dx * dx + dz * dz < 64;
+    let direction: number = sprite.userData.facing ?? 0;
+    if (!still) {
+      if (attack?.heading.lengthSq()) direction = this.face(attack.heading.x, attack.heading.z);
+      else if (this.battle) direction = 0;
+      else if (close && (dx || dz)) direction = this.face(dx, dz);
+      else direction = 0;
     }
-    const heading = sprite.userData.stackHeading ?? aim;
-    const delta = Math.atan2(Math.sin(aim - heading), Math.cos(aim - heading));
-    sprite.userData.stackHeading = still ? heading : heading + delta * (1 - Math.exp(-dt * (attack ? 18 : 8)));
-
-    const headingIndex = stackHeading(sprite.userData.stackHeading - yaw);
-    const view = kind + ':' + stackFrame + ':' + headingIndex + ':' + pitch;
-    if (sprite.userData.stackViewKey === view && !attack && !sprite.userData.hit) return;
-    sprite.userData.stackViewKey = view;
-    sprite.material.map = this.stackTexture(kind, stackFrame, headingIndex, pitch);
-    // The projected ground anchor stays under the actor when its heading or pose changes.
-    const anchor = restPosition.y * Math.cos(pitch * .075) / (restScale.y / sliceCount);
-    sprite.center.set(.5, 1 - (stackView.ground + .5 - anchor) / stackView.height);
+    sprite.userData.facing = direction;
+    sprite.material.map = this.texture(kind, pose ?? 0, direction);
   }
   project(position: Vec2, height = 1.4): { x: number; y: number } { const v = new THREE.Vector3(position.x, height, position.z).project(this.camera); return { x: (v.x + 1) * 50, y: (-v.y + 1) * 50 }; }
   pick(clientX: number, clientY: number): { position: Vec2; id?: string; building?: string } | undefined {
@@ -963,11 +913,6 @@ export class World {
     this.storyGhost.visible = !!shot.ghost;
     if (shot.ghost) {
       this.storyGhost.position.set(-0.45, 1.2 + (still ? 0 : Math.sin(age * 2) * 0.09), -0.55);
-      if (!npcStacks.has(shot.ghost)) {
-        this.storyGhost.scale.set(1.65, 2.06, 1);
-        this.storyGhost.center.set(.5, .5);
-        this.storyGhost.material.map = this.texture(shot.ghost);
-      }
       this.storyGhost.material.color.setHex(tint);
       this.storyGhost.material.opacity = still ? 0.53 : Math.min(0.53, age * 1.5);
     }
@@ -1097,19 +1042,16 @@ export class World {
     const offset = new THREE.Vector3(atBridge ? 11 : 24 - this.storyBlend * 8, 28 - this.storyBlend * 5, 34);
     offset.lerp(explorationOffset, this.interactionBlend).applyAxisAngle(upAxis, this.interactionAngle);
     this.camera.position.copy(this.cameraFocus).add(offset); this.camera.lookAt(this.cameraFocus); this.camera.updateMatrixWorld();
-    const yaw = Math.atan2(offset.x, offset.z);
-    const pitch = Math.round(Math.atan2(offset.y, Math.hypot(offset.x, offset.z)) / .075);
     for (const sprite of this.sprites.values()) {
-      if (sprite.visible && sprite.userData.stackFrame !== undefined) this.alignStack(sprite, yaw, pitch, dt, reducedBattleMotion);
+      const kind = sprite.userData.kind;
+      if (sprite.visible && (Object.hasOwn(NPC_ART, kind) || enemyMotions[kind])) {
+        this.faceActor(sprite, reducedBattleMotion);
+      }
     }
-    if (shot?.ghost && this.storyFx.visible && npcStacks.has(shot.ghost)) {
-      // The echo hovers above its landmark and faces the party as the camera orbits.
-      const ghost = this.storyGhost;
-      const position = ghost.getWorldPosition(new THREE.Vector3());
-      const heading = Math.atan2(state.position.x - position.x, state.position.z - position.z);
-      ghost.material.map = this.stackTexture(shot.ghost, 0, stackHeading(heading - yaw), pitch);
-      ghost.scale.set(1.65 * stackView.width / sliceWidth, 2.06 * stackView.height / sliceCount, 1);
-      ghost.center.set(.5, 1 - (stackView.ground + .5 - .5 * sliceCount * Math.cos(pitch * .075)) / stackView.height);
+    if (shot?.ghost && this.storyFx.visible) {
+      const position = this.storyGhost.getWorldPosition(new THREE.Vector3());
+      const direction = still ? 0 : this.face(state.position.x - position.x, state.position.z - position.z);
+      this.storyGhost.material.map = this.texture(shot.ghost, 0, direction);
     }
     // A roof directly above both subjects can block every angle.
     const blockers = this.interactionBlend > 0.5 ? interaction?.blockers.filter(part => part.visible) ?? [] : [];

@@ -49,7 +49,7 @@ GitHub Pages 由 `.github/workflows/deploy.yml` 部署：推送 `main` 後會自
 
 戰鬥包含角色出手姿勢、斬擊突進、火焰／星光飛彈、受擊後仰與命中特效，搭配各屬性的原創合成音效。攻擊依序播放，期間無法重複輸入指令；「減少動態效果」會停用突進、後仰與飛彈，改用短暫的命中提示。
 
-六種敵人、七位首領和守鐘人第二形態在場景中使用可旋轉的像素切片。探索時可以從不同方向接近敵人，觀察牠轉向隊伍。戰鬥中的待機、蓄力、攻擊與破盾姿勢也會套用切片。「減少動態效果」會停住角色轉向。
+六種敵人、七位首領和守鐘人第二形態使用與主角相同的四方向 2D 像素貼圖。探索時，敵人會依隊伍位置切換朝向。戰鬥沿用原本的蓄力、出手、受擊與破盾時序，出手時切換到專用動作格。
 
 多數敵人每三回合重擊，命中弱點兩次可破盾。古橋守木有三格護盾，弱點在命中後揭露；蓄力時護盾最多剩兩格，也會露出斬擊破綻。若在橫掃前破盾，可保護全隊並保留下一輪追擊窗口。防禦恢復 4 MP；共鳴滿 100 可施放聯手技。敗北可重試，或保留探索進度返回星燈。
 
@@ -65,7 +65,7 @@ GitHub Pages 由 `.github/workflows/deploy.yml` 部署：推送 `main` 後會自
 - `src/puzzles.ts`：關卡線索、解答規則和機關狀態。
 - `src/world.ts`：立體場景、像素動畫、碰撞、光影、粒子與攝影機。
 - `src/art.ts`、`src/sprites.ts`：區域與地圖共用配色、星燈材質、像素角色與敵人。
-- `src/sprite-stacks.ts`、`src/npc-stacks.ts`、`src/enemy-stacks.ts`：可旋轉像素切片的投影、NPC 切片載入與敵人切片塑形。`scripts/pack-npc-stacks.py` 將四視角原稿打包成切片圖。
+- `src/sprites.ts` 載入角色的 2D 像素圖集。`scripts/pack-character-sprites.mjs` 將 NPC 及敵人的四方向圖稿對齊成遊戲用圖集。
 - `src/character-art.ts`、`src/enemy-motion.ts`、`src/story-direction.ts`：角色與對話美術對照、敵人戰鬥姿勢，以及劇情鏡頭與聲光提示。
 - `src/map-layout.ts`、`src/map-layout.json`：地圖配置的驗證與套用、碰撞範圍和可達性檢查，以及隨專案發布的配置。
 - `src/map-editor.ts`、`src/entry.ts`：地圖編輯器，以及依網址載入遊戲或編輯器的入口。
@@ -78,7 +78,7 @@ GitHub Pages 由 `.github/workflows/deploy.yml` 部署：推送 `main` 後會自
 
 ## 素材與授權
 
-莉恩與洛恩的原創人設使用內建 imagegen 生成，再依人設轉為四方向像素圖。高清稿、像素原圖與提示詞摘要保存在 [角色美術資料夾](art/characters/README.md)。遊戲載入兩張共約 68 KB 的透明圖集，以最近鄰取樣顯示每個 52 × 64 像素的動作格。25 位 NPC 也依兩位主角的 16-bit 像素畫風重繪，並將四視角原稿製成透明切片。地圖與對話共用同一造型，靠近居民時會看見對方轉身，點擊對話肖像可轉動 45 度。敵人的切片隨戰鬥動作切換。八個區域沿用靛藍夜色、黃銅燈具與青色星燈，各有自己的地面材質和照明色調。場景與音效由本專案程式產生。音訊在玩家第一次操作後才啟動。
+莉恩與洛恩、25 位 NPC、六種一般敵人、七位首領及守鐘人第二形態皆使用內建 ImageGen 繪製的 16-bit 像素圖集。遊戲以最近鄰取樣顯示 52 × 64 像素的圖格。探索與回憶畫面依朝向選格，對話取用正面肖像，戰鬥出手時換用動作格。高清人設、各組預覽與生成提示詞見 [角色美術資料夾](art/characters/README.md)。
 
 字體採 Google Fonts 的 Noto Serif TC 與 Noto Sans TC（SIL Open Font License），無網路時由本機 serif / sans-serif 備援。圖示為內嵌原創 SVG。Three.js 使用 MIT 授權；其他依賴的授權見各套件。
 
