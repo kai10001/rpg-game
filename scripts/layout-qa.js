@@ -120,7 +120,7 @@ async page => {
   await page.waitForTimeout(200);
   const house=await screenPoint(-7.2,0,2);
   await page.mouse.click(house.x,house.y);
-  check(await page.locator('#toast').innerText()==='霧鐘村民宅','Click on a building hits its 3D geometry');
+  check(await page.locator('#toast').innerText()==='西側民宅','Click on a building hits its 3D geometry');
   const backdrop=await screenPoint(0,-3,0);
   check(await page.evaluate(({x,y})=>{const hit=window.__starlight.pick(x,y);return !hit.id&&!hit.building&&Math.hypot(hit.position.x,hit.position.z+3)<.001;},backdrop),'Screen-to-world ground projection round-trips');
   const buffer=await page.evaluate(()=>{
@@ -149,8 +149,9 @@ async page => {
     await page.getByRole('button',{name:'設定與存檔',exact:true}).click();
     await page.getByRole('button',{name:'輕盈',exact:true}).click();
     check(await density(1,1),'Low quality uses the native drawing buffer');
-    check(await density(3,3),'Low quality tracks a DPR-only change above 2×');
+    check(await density(3,1.5),'Low quality caps a 3× display at a 1.5× drawing buffer');
     await page.getByRole('button',{name:'細緻',exact:true}).click();
+    check(await density(3,2),'High quality caps a 3× display at a 2× drawing buffer');
     check(await density(2,2),'Switching back maintains native resolution');
     await page.keyboard.press('Escape');
     await page.evaluate(()=>window.__starlight.fixture('village'));

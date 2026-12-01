@@ -5,6 +5,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { BokehPass } from 'three/addons/postprocessing/BokehPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ALL_ZONES as ZONES, type CombatEffect, type GameState, type Interactable, type ZoneId, type Vec2 } from './data';
 import { type Battle, areaObjects, isCollected } from './game';
 import { mediumDestination } from './medium';
@@ -67,6 +68,7 @@ export class World {
     new THREE.MeshBasicMaterial({ color: 0xffdf9a, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
   private viewport = new THREE.Vector2();
   private deviceRatio = 0;
+  private hiddenBlockers = 0;
   private resizeTimer?: ReturnType<typeof setTimeout>;
   private readonly picker = new THREE.Raycaster();
   private readonly ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
@@ -75,6 +77,8 @@ export class World {
   constructor(canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     this.renderer.shadowMap.enabled = true; this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    // Shadow casters only change in build, sync and while a roof is hidden, so the shadow map is redrawn on request.
+    this.renderer.shadowMap.autoUpdate = false;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping; this.renderer.toneMappingExposure = 1.12;
     this.camera = new THREE.OrthographicCamera(-22, 22, 13, -13, 0.1, 250);
     this.sky = new THREE.HemisphereLight(areaArt.village.sky, 0x433849, 1.9); this.scene.add(this.sky);
@@ -133,7 +137,7 @@ export class World {
     const canvas = stackCanvas(strip, turn * Math.PI * 2 / stackSteps, pitch * .075);
     const texture = nearestTexture(canvas);
     this.stackViews.set(key, texture);
-    if (this.stackViews.size > 120) {
+    if (this.stackViews.size > 400) {
       const oldest = this.stackViews.keys().next().value!;
       this.stackViews.get(oldest)!.dispose();
       this.stackViews.delete(oldest);
@@ -372,6 +376,7 @@ export class World {
       }
     }
     this.highlightRing = new THREE.Mesh(new THREE.RingGeometry(0.62,0.72,32),new THREE.MeshBasicMaterial({color:0xffdd95,transparent:true,opacity:0.8,side:THREE.DoubleSide,depthWrite:false})); this.highlightRing.rotation.x=-Math.PI/2; this.highlightRing.visible=false; this.root.add(this.highlightRing);
+    this.mergeScenery();
     this.addParticles(rng); this.sync(state);
     if (!keepCamera) {
       this.cameraFocus.set(0, 0, 0);
@@ -568,6 +573,7 @@ export class World {
     }
     for (const id of state.defeated) { const s = this.sprites.get(id); if (s) { s.visible = false; s.userData.shadow.visible = false; } }
     this.configure(state.settings.quality, state.settings.reducedMotion);
+    this.renderer.shadowMap.needsUpdate = true;
   }
   setLeader(state: GameState) {
     if (this.battle) return;
@@ -578,13 +584,52 @@ export class World {
     this.player = leader; this.companion = follower; leader.position.copy(position); follower.position.copy(trail);
     leader.material.map = this.texture(state.leaderId,0,this.direction); follower.material.map = this.texture(follower.userData.kind,0,this.direction);
   }
+  // Fewer draw calls: parts that share a parent and a material become one mesh. Picking and sight-line checks work on
+  // root children, so parts inside a group always merge, while loose root parts merge only when they lie flat on the ground.
+  private mergeScenery() {
+    const shared = new Set<THREE.Material>(this.materials.values());
+    const box = new THREE.Box3();
+    const flat = (mesh: THREE.Mesh) => {
+      mesh.geometry.computeBoundingBox();
+      return box.copy(mesh.geometry.boundingBox!).applyMatrix4(mesh.matrix).max.y <= 0.2;
+    };
+    const parents: THREE.Object3D[] = [];
+    this.root.traverse(object => { if (object === this.root || object instanceof THREE.Group) parents.push(object); });
+    for (const parent of parents) {
+      const batches = new Map<string, THREE.Mesh[]>();
+      for (const child of parent.children) {
+        if (!(child instanceof THREE.Mesh) || child instanceof THREE.InstancedMesh || child.children.length || !child.visible
+          || Array.isArray(child.material) || !shared.has(child.material) || Object.keys(child.userData).length) continue;
+        child.updateMatrix();
+        if (parent === this.root && !flat(child)) continue;
+        const key = child.material.uuid + child.castShadow + child.receiveShadow + child.renderOrder;
+        batches.set(key, [...batches.get(key) ?? [], child]);
+      }
+      for (const meshes of batches.values()) {
+        if (meshes.length < 2) continue;
+        const parts = meshes.map(mesh => {
+          const part = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry.clone();
+          for (const name of Object.keys(part.attributes)) if (!['position', 'normal', 'uv'].includes(name)) part.deleteAttribute(name);
+          return part.applyMatrix4(mesh.matrix);
+        });
+        const geometry = parts.every(part => part.attributes.normal && part.attributes.uv) ? mergeGeometries(parts) : null;
+        for (const part of parts) part.dispose();
+        if (!geometry) continue;
+        const [first] = meshes;
+        const merged = new THREE.Mesh(geometry, first.material);
+        merged.castShadow = first.castShadow; merged.receiveShadow = first.receiveShadow; merged.renderOrder = first.renderOrder;
+        for (const mesh of meshes) { mesh.geometry.dispose(); parent.remove(mesh); }
+        parent.add(merged);
+      }
+    }
+  }
   highlight(id: string | undefined) {
     if (!this.highlightRing) return;
     const object = this.objects.find(o => o.id === id); this.highlightRing.visible = !!object;
     if (object) this.highlightRing.position.set(object.x,0.14,object.z);
   }
   configure(quality: 'high' | 'low', reduced: boolean) {
-    if (this.quality !== quality) { this.quality = quality; this.renderer.shadowMap.enabled = quality === 'high'; }
+    if (this.quality !== quality) { this.quality = quality; this.renderer.shadowMap.enabled = quality === 'high'; this.resize(); }
     this.reduced = reduced; if (this.particles) this.particles.visible = !reduced && quality === 'high';
   }
   get reducedBattleMotion() { return this.reduced || this.motionPreference.matches; }
@@ -749,6 +794,9 @@ export class World {
     sprite.userData.stackHeading = still ? heading : heading + delta * (1 - Math.exp(-dt * (attack ? 18 : 8)));
 
     const headingIndex = stackHeading(sprite.userData.stackHeading - yaw);
+    const view = kind + ':' + stackFrame + ':' + headingIndex + ':' + pitch;
+    if (sprite.userData.stackViewKey === view && !attack && !sprite.userData.hit) return;
+    sprite.userData.stackViewKey = view;
     sprite.material.map = this.stackTexture(kind, stackFrame, headingIndex, pitch);
     // The projected ground anchor stays under the actor when its heading or pose changes.
     const anchor = restPosition.y * Math.cos(pitch * .075) / (restScale.y / sliceCount);
@@ -1065,6 +1113,7 @@ export class World {
     }
     // A roof directly above both subjects can block every angle.
     const blockers = this.interactionBlend > 0.5 ? interaction?.blockers.filter(part => part.visible) ?? [] : [];
+    if (blockers.length !== this.hiddenBlockers) { this.hiddenBlockers = blockers.length; this.renderer.shadowMap.needsUpdate = true; }
     for (const part of blockers) part.visible = false;
     try {
       if (this.quality === 'high') this.composer.render(); else this.renderer.render(this.scene, this.camera);
@@ -1075,7 +1124,9 @@ export class World {
   resize(immediate = false) {
     const { width, height } = this.renderer.domElement.getBoundingClientRect();
     if (!width || !height) return;
-    const dpr = this.deviceRatio = window.devicePixelRatio;
+    this.deviceRatio = window.devicePixelRatio;
+    // Beyond two device pixels per CSS pixel the pixel art gains nothing, while fill cost grows with the square.
+    const dpr = Math.min(this.deviceRatio, this.quality === 'high' ? 2 : 1.5);
     this.viewport.set(width, height);
     clearTimeout(this.resizeTimer);
     const resizeBuffers = () => {

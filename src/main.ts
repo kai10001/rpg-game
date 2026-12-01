@@ -26,7 +26,8 @@ let world: World;
 try { world = new World(canvas); } catch (error) {
   ui.innerHTML = '<div class="fatal"><span>✧</span><h1>星燈尚未亮起</h1><p>無法啟動 WebGL。請開啟瀏覽器的硬體加速後重新載入。</p><button onclick="location.reload()">重新載入</button></div>'; throw error;
 }
-function resizeGame() { world.resize(); }
+let hudStamp = 0; // Changes whenever HUD boxes may have moved, so cached measurements are taken again.
+function resizeGame() { world.resize(); hudStamp++; }
 window.addEventListener('resize', resizeGame);
 window.addEventListener('orientationchange', resizeGame);
 new ResizeObserver(resizeGame).observe(game);
@@ -795,7 +796,7 @@ function render() {
   game.className = `mode-${mode}${state.settings.reducedMotion ? ' reduced-motion' : ''}`;
   if (dialogue?.direction) game.dataset.storyTone = dialogue.tone ?? 'neutral';
   else delete game.dataset.storyTone;
-  nearby = '';
+  nearby = ''; hudStamp++;
   ui.querySelectorAll<HTMLButtonElement>('button').forEach(b => { if (!b.hasAttribute('aria-label') && !b.textContent?.trim()) b.setAttribute('aria-label', b.dataset.action === 'close' ? '關閉選單' : '開啟設定'); });
   if (mode === 'pause' || dialogue || mode === 'ending') requestAnimationFrame(() => (ui.querySelector('.close-button, .dialogue-next, .ending-panel button') as HTMLElement | null)?.focus({ preventScroll: true }));
 }
@@ -903,14 +904,22 @@ ui.addEventListener('keydown', e => {
   const first = focusable[0]; const last = focusable[focusable.length - 1];
   if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); } else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
 });
-function updatePrompt() {
+let promptCheck: { x: number; z: number; stamp: number; at: number; object?: Interactable } | undefined;
+function updatePrompt(now: number) {
+  // Standing still, the nearest object only changes with the story, so look again ten times a second.
+  if (promptCheck && promptCheck.x === state.position.x && promptCheck.z === state.position.z && promptCheck.stamp === hudStamp && now - promptCheck.at < 100) return promptCheck.object;
   const obj = closestObject(state); const next = obj?.id ?? ''; world.highlight(obj?.id);
   if (next !== nearby) {
+    hudStamp++;
     nearby = next; const prompt = document.querySelector('#interaction');
     if (prompt) prompt.innerHTML = obj ? button(`<kbd>E</kbd> ${obj.id === 'bridge-lantern' ? BRIDGE_CLUES[state.leaderId].action : obj.kind === 'npc' && obj.id !== 'merchant' ? `與${esc(obj.label)}交談` : `${obj.takeOnRead ? '拾取' : ''}${esc(obj.label)}`} ${icon('arrow')}`, 'interact', 'interact-button') : '';
   }
+  promptCheck = { x: state.position.x, z: state.position.z, stamp: hudStamp, at: now, object: obj };
   return obj;
 }
+type Box = Pick<DOMRect, 'left' | 'right' | 'top' | 'bottom'>;
+let markerLayout: { stamp: number; at: number; frame: DOMRect; view: DOMRect; occupied: Box[]; sizes: DOMRect[] } | undefined;
+let markerView = '';
 function updateMarkers(nearest: Interactable | undefined) {
   const layer = ui.querySelector<HTMLElement>('#world-markers');
   if (!layer) return;
@@ -922,13 +931,25 @@ function updateMarkers(nearest: Interactable | undefined) {
       const symbol = main ? 'star' : object.id === 'merchant' ? 'bag' : object.kind === 'npc' ? 'chat' : object.kind === 'lamp' ? 'lantern' : 'pin';
       return `<div class="world-marker${main ? ' is-main' : ''}${active ? ' is-active' : ''}" data-marker="${object.id}">${icon(symbol)}<span>${esc(object.label)}</span></div>`;
     }).join('');
+    hudStamp++;
   }
-  const frame = layer.getBoundingClientRect();
+  // Measuring forces layout, so HUD boxes are read again only after the HUD changed, or four times a second.
+  const now = performance.now();
+  if (!markerLayout || markerLayout.stamp !== hudStamp || now - markerLayout.at > 250) {
+    markerLayout = { stamp: hudStamp, at: now, frame: layer.getBoundingClientRect(), view: canvas.getBoundingClientRect(),
+      occupied: Array.from(ui.querySelectorAll('.location, .moon-phase, .hud-nav, .quest-widget, .party-strip, .hud-tools, .touch-controls button, .interaction button'))
+        .map(element => element.getBoundingClientRect()).filter(rect => rect.width && rect.height),
+      sizes: Array.from(layer.children, element => element.getBoundingClientRect()) };
+    markerView = '';
+  }
+  const { frame, view, sizes } = markerLayout;
   if (!frame.width || !frame.height) return;
-  const view = canvas.getBoundingClientRect();
+  // Markers only move on screen when the camera does.
+  const viewKey = `${world.camera.matrixWorld.elements.join()}|${world.camera.left}|${world.camera.top}`;
+  if (viewKey === markerView) return;
+  markerView = viewKey;
   const compact = frame.width < 650;
-  const occupied: Pick<DOMRect, 'left' | 'right' | 'top' | 'bottom'>[] = Array.from(ui.querySelectorAll('.location, .moon-phase, .hud-nav, .quest-widget, .party-strip, .hud-tools, .touch-controls button, .interaction button'))
-    .map(element => element.getBoundingClientRect()).filter(rect => rect.width && rect.height);
+  const occupied: Box[] = [...markerLayout.occupied];
   let shown = 0;
   const placements = Array.from(layer.children, (node, index) => {
     const element = node as HTMLElement;
@@ -936,7 +957,7 @@ function updateMarkers(nearest: Interactable | undefined) {
     const point = world.project(object, object.kind === 'lamp' ? 2.75 : object.kind === 'npc' ? 1.85 : 1.4);
     const x = view.left + view.width * point.x / 100;
     const y = view.top + view.height * point.y / 100;
-    const { width, height } = element.getBoundingClientRect();
+    const { width, height } = sizes[index];
     const anchorY = y + 6;
     const side = width * .65;
     for (const [offset, lift] of [[0, 0], [side, 0], [-side, 0], [side, height + 16], [-side, height + 16]]) {
@@ -958,8 +979,11 @@ function updateMarkers(nearest: Interactable | undefined) {
     }
   }
 }
+const frameCosts: number[] = [], frameGaps: number[] = [];
 function frame(now: number) {
-  requestAnimationFrame(frame); const dt = Math.min((now - lastTick) / 1000, 0.05); lastTick = now; let moving = false; let mx = 0; let mz = 0;
+  requestAnimationFrame(frame);
+  const began = import.meta.env.DEV ? performance.now() : 0;
+  if (import.meta.env.DEV) { world.renderer.info.reset(); frameGaps.push(now - lastTick); } const dt = Math.min((now - lastTick) / 1000, 0.05); lastTick = now; let moving = false; let mx = 0; let mz = 0;
   let nearest: Interactable | undefined;
   if (!document.hidden && mode !== 'title' && !(mode === 'pause' && previousMode === 'title')) {
     timeAccumulator += dt; if (timeAccumulator >= 1) { state.playSeconds++; timeAccumulator -= 1; const el = document.querySelector('#play-time'); if (el) el.textContent = playTime(); }
@@ -980,7 +1004,7 @@ function frame(now: number) {
       if (discoverNearby(state)) { autoSave(); document.querySelectorAll('[data-map-view]').forEach(el=>{el.innerHTML=mapView(state,world);}); }
       else document.querySelectorAll('[data-map-player]').forEach(el=>{el.setAttribute('cx',String(state.position.x));el.setAttribute('cy',String(state.position.z));});
     }
-    nearest = updatePrompt();
+    nearest = updatePrompt(now);
     if (encounterCooldown <= 0) { const encounter = ZONES[state.zone].encounters.find(e => !state.defeated.includes(e.id) && Math.hypot(e.x - state.position.x, e.z - state.position.z) < (e.required ? 1.55 : 0.95)); if (encounter) beginBattle(encounter); }
   }
   world.render(state, moving, mode, mx, mz, dialogue?.atBridge);
@@ -992,6 +1016,7 @@ function frame(now: number) {
     action();
   }
   if (mode === 'explore' && !document.hidden) updateMarkers(nearest);
+  if (import.meta.env.DEV) { frameCosts.push(performance.now() - began); if (frameCosts.length > 240) { frameCosts.shift(); frameGaps.shift(); } }
 }
 void Promise.all([loadHeroAtlases(), loadNpcStacks()]).then(() => {
   for (const kind of ['lien', 'loren', ...Object.keys(TRAVELER_ART), ...Object.keys(ENEMIES), ECLIPSE_FORM]) {
@@ -1023,9 +1048,17 @@ void Promise.all([loadHeroAtlases(), loadNpcStacks()]).then(() => {
 });
 // Development-only fixture access for reproducible browser QA; omitted from production builds.
 if (import.meta.env.DEV) {
+  world.renderer.info.autoReset = false;
   Object.assign(window, { __starlight: {
     canWalk: (x: number, z: number) => world.canWalk(x, z),
     obstacles: () => world.obstacles.map(o => ({ ...o })),
+    // Script time per frame, frame spacing and the draw work of the latest frame, for scripts/perf-qa.js.
+    perf: (reset = false) => {
+      if (reset) { frameCosts.length = 0; frameGaps.length = 0; return null; }
+      const summary = (list: number[]) => { const sorted = [...list].sort((a, b) => a - b); return { mean: +(list.reduce((sum, v) => sum + v, 0) / list.length).toFixed(2), p95: +sorted[Math.floor(sorted.length * .95)].toFixed(2) }; };
+      const { render, memory } = world.renderer.info;
+      return { frames: frameCosts.length, script: summary(frameCosts), gap: summary(frameGaps), calls: render.calls, triangles: render.triangles, geometries: memory.geometries, textures: memory.textures };
+    },
     heading: (id: string) => world.sprites.get(id)?.userData.stackHeading as number | undefined,
     view: () => ({
       left: world.camera.left, right: world.camera.right, top: world.camera.top, bottom: world.camera.bottom,
