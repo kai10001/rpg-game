@@ -48,6 +48,29 @@ let pendingInteraction: (() => void) | undefined;
 let nearby = ''; let toastTimer: ReturnType<typeof setTimeout>; let encounterCooldown = 0; let areaTimer: ReturnType<typeof setTimeout>;
 let mapTick = 0;
 let lastTick = performance.now(); let timeAccumulator = 0; const keys = new Set<string>();
+const joystickRadius = 42;
+const joystickDeadZone = 8;
+const joystick = document.createElement('div');
+joystick.className = 'touch-joystick';
+joystick.hidden = true;
+joystick.setAttribute('aria-hidden', 'true');
+joystick.style.setProperty('--joystick-radius', `${joystickRadius}px`);
+game.append(joystick);
+let touchMove: { id: number; x: number; y: number; dx: number; dz: number } | undefined;
+let ignoreCanvasClick = false;
+
+function stopJoystick() {
+  if (!touchMove) return;
+  const { id } = touchMove;
+  touchMove = undefined;
+  joystick.hidden = true;
+  if (canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id);
+}
+function clearMovement() {
+  keys.clear();
+  if (touchMove) ignoreCanvasClick = true;
+  stopJoystick();
+}
 const esc = (s: string | number) => String(s).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]!));
 const icon = (name: string, cls = '') => {
   const paths: Record<string, string> = {
@@ -97,7 +120,7 @@ function setMode(next: Mode) {
     game.removeAttribute('aria-busy');
     world.endInteraction();
   }
-  mode = next; keys.clear();
+  mode = next; clearMovement();
   const inForest = state.zone === 'forest' && next !== 'title' && !(next === 'pause' && previousMode === 'title');
   audio.setScore(dialogue?.atBridge || battle?.encounter.id === 'forest-elite' ? 'guardian' : inForest ? 'forest' : 'journey', next === 'battle');
   render();
@@ -200,7 +223,7 @@ function playMediumStep(step: StoryStep, object?: Interactable, steps = [step]) 
     if (step.scene === 'C8-01' && !has(state, 'star-aligned')) { state.flags.push('star-aligned'); state.xp += 24; }
     if (object?.kind === 'lamp') restAt(object);
     if (step.scene === 'C8-06') healParty(state);
-    if (step.scene === 'P00') toast('用 WASD／方向鍵或觸控方向鍵移動，靠近婆婆後按 E 或點擊互動。');
+    if (step.scene === 'P00') toast('用 WASD／方向鍵移動，觸控可按住場景拖曳。靠近婆婆後按 E 或點「互動」。');
     updateStory();
     if (step.scene === 'C8-06') { audio.effect('win'); setMode('ending'); }
     else if (step.scene === 'P00') showArea();
@@ -322,7 +345,7 @@ function interactStory(object: Interactable): boolean {
 }
 function afterInteractionReveal(action: () => void) {
   if (!world.interactionRevealPending) { action(); return; }
-  keys.clear();
+  clearMovement();
   pendingInteraction = action;
   game.setAttribute('aria-busy', 'true');
 }
@@ -452,8 +475,9 @@ async function feedback(events: BattleEvent[], nextBattle: Battle) {
     if (event.target && (event.type === 'damage' || event.type === 'heal')) {
       const effect = event.effect ?? (event.type === 'heal' ? 'heal' : 'slash');
       const hits = new Map([[event.target, event.amount]]);
-      if (event.enemyMove === 'sweep') {
-        while (events[i + 1]?.enemyMove === 'sweep' && events[i + 1].source === event.source) {
+      if (event.enemyMove === 'sweep' || effect === 'resonance') {
+        while (events[i + 1]?.source === event.source && events[i + 1]?.type === 'damage'
+          && (event.enemyMove === 'sweep' ? events[i + 1].enemyMove === 'sweep' : events[i + 1].effect === 'resonance')) {
           const hit = events[++i];
           if (hit.target) hits.set(hit.target, (hits.get(hit.target) ?? 0) + (hit.amount ?? 0));
         }
@@ -463,7 +487,7 @@ async function feedback(events: BattleEvent[], nextBattle: Battle) {
       await pause(still ? 0 : enemyAttackTiming.impact);
       audio.combat(effect);
       for (const [target, amount] of hits) {
-        world.hitEffect(target, effect, event.source);
+        world.hitEffect(target, effect, event.source, false, event.enemyMove === 'sweep');
         if (amount !== undefined) world.numberEffect(target, amount, event.type === 'heal');
       }
       await pause(still ? 60 : 400);
@@ -484,7 +508,7 @@ async function feedback(events: BattleEvent[], nextBattle: Battle) {
 }
 function setLeader(id: HeroId, focusCard = false) {
   if (mode !== 'explore' || pendingInteraction || !['lien','loren'].includes(id)) return;
-  state.leaderId = id; keys.clear(); world.setLeader(state); autoSave(); render();
+  state.leaderId = id; clearMovement(); world.setLeader(state); autoSave(); render();
   if (focusCard) ui.querySelector<HTMLButtonElement>(`[data-action="leader:${id}"]`)?.focus({preventScroll:true});
 }
 function autoAttackBlocked() {
@@ -644,7 +668,7 @@ function menuContent(): string {
     return `<article class="save-slot">${icon('save')}<div><span class="eyebrow">${slot === 'auto' ? 'AUTO SAVE' : 'MANUAL SAVE'}</span><h3>${slot === 'auto' ? '沿途的星光' : '親手留下的記號'}</h3><p>${s ? `${ZONES[s.zone].name} · Lv.${partyLevel(s)} · ${Math.floor(s.playSeconds / 60)} 分鐘` : loaded.error}</p></div><div>${button('讀取記錄', `load:${slot}`, 'outline-button', !s)}${slot === 'manual' && previousMode !== 'title' ? button('寫下此刻', 'save', 'outline-button') : ''}</div></article>`;
   }).join('')}<p class="footnote">進度保存在此瀏覽器。清除網站資料將移除記錄；不同裝置不會同步。</p>`;
   if (tab === 'settings') return `<p class="menu-intro">用適合自己的步調，走完這段旅程。</p><div class="setting-row"><div><h3>${icon('sound')} 星光的聲音</h3><p>調整音樂與音效的音量</p></div><label class="volume-control"><input aria-label="音量" type="range" id="volume" min="0" max="100" value="${Math.round(state.settings.volume * 100)}"/><output>${Math.round(state.settings.volume * 100)}%</output></label></div><div class="setting-row"><div><h3>${icon('sun')} 光影品質</h3><p>高畫質開啟陰影、泛光與螢火粒子</p></div><div class="segmented">${button('輕盈', 'quality:low', state.settings.quality === 'low' ? 'selected' : '')}${button('細緻', 'quality:high', state.settings.quality === 'high' ? 'selected' : '')}</div></div><div class="setting-row"><div><h3>${icon('leaf')} 減少動態效果</h3><p>固定劇情鏡頭與光效，停用角色浮動並縮短戰鬥等待</p></div><button class="toggle ${state.settings.reducedMotion ? 'on' : ''}" role="switch" aria-label="減少動態效果" aria-checked="${state.settings.reducedMotion}" data-action="motion"><i></i></button></div>${previousMode !== 'title' ? `<div class="setting-row"><div><h3>${icon('save')} 手動記錄</h3><p>將目前的旅程寫入手動存檔</p></div>${button('保存進度', 'save', 'outline-button')}</div><div class="setting-row"><div><h3>回到標題畫面</h3><p>返回前會先自動保存目前進度</p></div>${button('返回標題', 'title', 'text-button')}</div>` : ''}<div class="setting-row"><div><h3>低血量時停止自動攻擊</h3><p>任一隊員 HP ≤30%（含倒地）時停止；不自動補血。</p></div><button class="toggle ${state.settings.autoStopLowHp ? 'on' : ''}" role="switch" aria-label="低血量時停止自動攻擊" aria-checked="${state.settings.autoStopLowHp}" data-action="lowhp"><i></i></button></div><div class="settings-note">${icon('moon')} <p>所有星燈都能完全恢復隊伍。這是一段可以安心探索、隨時歇息的旅程。</p></div>`;
-  return `<div class="help-grid"><article><span class="eyebrow">01 / EXPLORE</span><h3>循著燈火，往前走</h3><p><kbd>W A S D</kbd> 或方向鍵：依畫面方向移動<br><kbd>E</kbd> 或 <kbd>Enter</kbd>：互動、推進對話<br><kbd>Tab</kbd> 切換帶隊（未聚焦按鈕時）<br><kbd>M</kbd> 地圖　<kbd>J</kbd> 任務　<kbd>C</kbd> 隊伍　<kbd>I</kbd> 行囊<br><kbd>Esc</kbd> 略過整段對話、暫停或返回選單</p></article><article><span class="eyebrow">02 / BATTLE</span><h3>讓弱點，成為轉機</h3><p>依速度輪流行動，點擊指令與目標。按 A 或戰鬥右上角按鈕切換自動普通攻擊；按 Esc 停止。命中弱點可削減護盾，破盾會讓敵人跳過下一次行動並受到額外傷害。古橋守木的弱點需試探，蓄力可用破盾打斷。</p></article><article><span class="eyebrow">03 / RESONANCE</span><h3>兩個人的光</h3><p>每次行動都會累積共鳴。共鳴滿 100 且兩人存活時，可以施放聯手技。防禦恢復 4 MP，也能減少傷害。</p></article><article><span class="eyebrow">04 / REST</span><h3>總有一盞燈，等你回來</h3><p>藍色星燈提供免費休息與自動記錄。一般戰鬥可以逃跑；失敗能重試，或保留探索進度回到星燈。</p></article></div><p class="footnote">桌面可使用鍵盤或滑鼠操作選單；窄螢幕與觸控裝置提供方向鍵及互動按鈕，按住方向鍵移動、放開停止。</p>`;
+  return `<div class="help-grid"><article><span class="eyebrow">01 / EXPLORE</span><h3>循著燈火，往前走</h3><p><kbd>W A S D</kbd> 或方向鍵：依畫面方向移動<br><kbd>E</kbd> 或 <kbd>Enter</kbd>：互動、推進對話<br><kbd>Tab</kbd> 切換帶隊（未聚焦按鈕時）<br><kbd>M</kbd> 地圖　<kbd>J</kbd> 任務　<kbd>C</kbd> 隊伍　<kbd>I</kbd> 行囊<br><kbd>Esc</kbd> 略過整段對話、暫停或返回選單</p></article><article><span class="eyebrow">02 / BATTLE</span><h3>讓弱點，成為轉機</h3><p>依速度輪流行動，點擊指令與目標。按 A 或戰鬥右上角按鈕切換自動普通攻擊；按 Esc 停止。命中弱點可削減護盾，破盾會讓敵人跳過下一次行動並受到額外傷害。古橋守木的弱點需試探，蓄力可用破盾打斷。</p></article><article><span class="eyebrow">03 / RESONANCE</span><h3>兩個人的光</h3><p>每次行動都會累積共鳴。共鳴滿 100 且兩人存活時，可以施放聯手技。防禦恢復 4 MP，也能減少傷害。</p></article><article><span class="eyebrow">04 / REST</span><h3>總有一盞燈，等你回來</h3><p>藍色星燈提供免費休息與自動記錄。一般戰鬥可以逃跑；失敗能重試，或保留探索進度回到星燈。</p></article></div><p class="footnote">觸控時，單指按住場景並往想走的方向拖曳。拖得越遠走得越快，放開就停止。也可使用畫面方向鍵，靠近人物或物件後點「互動」。</p>`;
 }
 function travelMenu() {
   return `<h3 class="section-label">區域接駁</h3><div class="inline-actions regional-travel">${unlockedRegions(state).map(zone =>
@@ -837,8 +861,40 @@ ui.addEventListener('click', event => {
   }
   else if (action === 'ending') { setMode('explore'); showArea(); }
 });
+canvas.addEventListener('pointerdown', event => {
+  if (!event.isPrimary || event.button !== 0 || touchMove) return;
+  ignoreCanvasClick = false;
+  if (event.pointerType !== 'touch' || mode !== 'explore' || pendingInteraction) return;
+  touchMove = { id: event.pointerId, x: event.clientX, y: event.clientY, dx: 0, dz: 0 };
+  canvas.setPointerCapture(event.pointerId);
+  joystick.style.left = `${event.clientX}px`;
+  joystick.style.top = `${event.clientY}px`;
+  joystick.style.setProperty('--stick-x', '0px');
+  joystick.style.setProperty('--stick-y', '0px');
+  joystick.hidden = false;
+});
+canvas.addEventListener('pointermove', event => {
+  if (!touchMove || event.pointerId !== touchMove.id) return;
+  const x = event.clientX - touchMove.x;
+  const y = event.clientY - touchMove.y;
+  const distance = Math.hypot(x, y);
+  const travel = Math.max(0, Math.min(distance, joystickRadius) - joystickDeadZone);
+  const scale = travel > 0 ? travel / (joystickRadius - joystickDeadZone) / distance : 0;
+  touchMove.dx = x * scale;
+  touchMove.dz = y * scale;
+  if (travel > 0) ignoreCanvasClick = true;
+  joystick.style.setProperty('--stick-x', `${touchMove.dx * joystickRadius}px`);
+  joystick.style.setProperty('--stick-y', `${touchMove.dz * joystickRadius}px`);
+});
+for (const name of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) canvas.addEventListener(name, event => {
+  if (!touchMove || event.pointerId !== touchMove.id) return;
+  if (name !== 'pointerup' || Math.hypot(event.clientX - touchMove.x, event.clientY - touchMove.y) > joystickDeadZone) {
+    ignoreCanvasClick = true;
+  }
+  stopJoystick();
+});
 canvas.addEventListener('click', event => {
-  if (mode !== 'explore') return;
+  if (mode !== 'explore' || pendingInteraction || touchMove || ignoreCanvasClick) return;
   const hit = world.pick(event.clientX, event.clientY);
   if (hit?.building) { toast(hit.building); return; }
   if (hit?.id === 'lien' || hit?.id === 'loren') {
@@ -875,14 +931,17 @@ window.addEventListener('keydown', e => {
 });
 ui.addEventListener('pointerdown', event => {
   const control = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-move]');
-  if (!control || mode !== 'explore') return;
+  if (!control || mode !== 'explore' || pendingInteraction) return;
   event.preventDefault(); control.setPointerCapture(event.pointerId); keys.add(control.dataset.move!);
 });
 for (const name of ['pointerup', 'pointercancel', 'lostpointercapture']) ui.addEventListener(name, event => {
   const control = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-move]');
   if (control) keys.delete(control.dataset.move!);
 });
-window.addEventListener('keyup', e => keys.delete(e.key.toLowerCase())); window.addEventListener('blur', () => keys.clear());
+window.addEventListener('keyup', e => keys.delete(e.key.toLowerCase()));
+window.addEventListener('blur', clearMovement);
+window.addEventListener('orientationchange', clearMovement);
+document.addEventListener('visibilitychange', () => { if (document.hidden) clearMovement(); });
 window.addEventListener('beforeunload', () => { if (mode !== 'title' && mode !== 'battle' && !(mode === 'pause' && previousMode === 'title')) autoSave(); });
 ui.addEventListener('keydown', e => {
   if ((mode !== 'pause' && mode !== 'puzzle' && mode !== 'ending' && !dialogue) || e.key !== 'Tab') return;
@@ -979,11 +1038,15 @@ function frame(now: number) {
   }
   if (mode === 'explore' && !pendingInteraction && !document.hidden) {
     encounterCooldown = Math.max(0, encounterCooldown - dt);
-    const dx = Number(keys.has('d') || keys.has('arrowright')) - Number(keys.has('a') || keys.has('arrowleft'));
-    const dz = Number(keys.has('s') || keys.has('arrowdown')) - Number(keys.has('w') || keys.has('arrowup'));
-    if (dx || dz) { const dir = world.screenDirection(dx, dz); const length = Math.hypot(dir.x, dir.z); mx = dir.x / length * dt * 4.2; mz = dir.z / length * dt * 4.2;
-      if (world.canWalk(state.position.x + mx, state.position.z)) { state.position.x += mx; moving = true; }
-      if (world.canWalk(state.position.x, state.position.z + mz)) { state.position.z += mz; moving = true; }
+    const dx = touchMove?.dx ?? (Number(keys.has('d') || keys.has('arrowright')) - Number(keys.has('a') || keys.has('arrowleft')));
+    const dz = touchMove?.dz ?? (Number(keys.has('s') || keys.has('arrowdown')) - Number(keys.has('w') || keys.has('arrowup')));
+    if (dx || dz) {
+      const dir = world.screenDirection(dx, dz, !!touchMove);
+      const speed = 4.2 * (touchMove ? Math.hypot(dx, dz) : 1);
+      const step = dt * speed / Math.hypot(dir.x, dir.z);
+      mx = dir.x * step; mz = dir.z * step;
+      if (mx && world.canWalk(state.position.x + mx, state.position.z)) { state.position.x += mx; moving = true; }
+      if (mz && world.canWalk(state.position.x, state.position.z + mz)) { state.position.z += mz; moving = true; }
     }
     if (now - mapTick >= 100) {
       mapTick = now;
@@ -998,7 +1061,7 @@ function frame(now: number) {
     const action = pendingInteraction;
     pendingInteraction = undefined;
     game.removeAttribute('aria-busy');
-    keys.clear();
+    clearMovement();
     action();
   }
   if (mode === 'explore' && !document.hidden) updateMarkers(nearest);

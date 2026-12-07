@@ -7,7 +7,7 @@ import { MEDIUM_CHAPTERS, MEDIUM_POINTS, MEDIUM_QUESTS } from './medium-content'
 import { finishMediumAction, finishQuestStop, finishMediumStep, mediumDestination, mediumLines, mediumProgress, mediumSteps, unlockedRegions } from './medium';
 import { boardSaved, boardValues, checkPuzzleBoard, choosePuzzleValue, nextForestBeacon, PUZZLE_BOARDS, turnValve, valveLevel, waterDrained } from './puzzles';
 import { dialogueArtKey, ECLIPSE_FORM, enemyArtKey, NPC_ART, TRAVELER_ART } from './character-art';
-import { enemyAttackPose, enemyAttackTiming, enemyMotions, enemyPose } from './enemy-motion';
+import { enemyAttackPose, enemyAttackTiming, enemyMotions, enemyPose, heroAttackPose } from './enemy-motion';
 const fixture = (id: string): Encounter => Object.values(ZONES).flatMap(z => z.encounters).find(e => e.id === id)!;
 const ready = (xp = 160) => { const s = newGame(); s.xp = xp; refreshStats(s); healParty(s); return s; };
 
@@ -466,6 +466,23 @@ test('敵人與首領動作在命中時達到出手定格，並回到原位', ()
   const b = startBattle(ready(), fixture('f1'));
   b.round = 3; b.cursor = b.order.indexOf('enemy-0');
   assert.equal(advanceEnemies(b).events.find(event => event.type === 'damage')?.enemyMove, 'heavy');
+});
+
+test('劍擊與提燈在共同命中時點定格，動作結束後回到原位', () => {
+  const impact = enemyAttackTiming.impact / enemyAttackTiming.duration;
+  const slash = heroAttackPose('loren', 'slash', impact);
+  const spell = heroAttackPose('lien', 'fire', impact);
+  assert.ok(heroAttackPose('loren', 'slash', .24).advance < 0);
+  assert.equal(heroAttackPose('lien', 'fire', impact - .01).frame, enemyPose.ready);
+  assert.equal(slash.frame, enemyPose.strike);
+  assert.equal(spell.frame, enemyPose.strike);
+  assert.deepEqual(heroAttackPose('loren', 'slash', impact + .05), slash);
+  assert.ok(slash.advance > spell.advance);
+  assert.ok(spell.lift > slash.lift);
+  for (const hero of ['lien', 'loren'] as const) {
+    assert.equal(heroAttackPose(hero, 'resonance', impact).frame, enemyPose.strike);
+    assert.deepEqual(heroAttackPose(hero, 'resonance', 1), { frame: enemyPose.rest, advance: 0, lift: 0, tilt: 0, squash: 0 });
+  }
 });
 
 test('每位 NPC 及每個敵人形態都有四方向透明像素圖集', () => {

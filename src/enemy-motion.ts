@@ -1,3 +1,4 @@
+import type { CombatEffect, HeroId } from './data';
 import { ECLIPSE_FORM } from './character-art';
 
 export type EnemyMove = 'strike' | 'heavy' | 'sweep';
@@ -5,11 +6,9 @@ export const enemyPose = { rest: 0, idle: 1, ready: 2, follow: 3, strike: 4, hit
 export const enemyAttackTiming = { impact: 220, duration: 580 };
 
 type Pose = { advance?: number; lift?: number; tilt?: number; squash?: number };
-type EnemyMotion = {
+type AttackMotion = { ready: Pose; strike: Pose; follow: Pose };
+type EnemyMotion = AttackMotion & {
   idle: { period: number; lift?: number; tilt?: number; squash?: number };
-  ready: Pose;
-  strike: Pose;
-  follow: Pose;
   recoil: number;
 };
 
@@ -74,21 +73,39 @@ export const enemyMotions: Record<string, EnemyMotion> = {
 };
 
 const peak = enemyAttackTiming.impact / enemyAttackTiming.duration;
-const followThrough = .67;
+const hold = peak + .075;
+const followThrough = .68;
 
-export function enemyAttackPose(motion: EnemyMotion, progress: number, move: EnemyMove) {
+const sword: AttackMotion = {
+  ready: { advance: -.24, tilt: -.13, squash: -.09 },
+  strike: { advance: 1.48, lift: .12, tilt: .2, squash: .09 },
+  follow: { advance: .53, tilt: .12, squash: -.06 },
+};
+const lantern: AttackMotion = {
+  ready: { advance: -.16, tilt: -.10, squash: -.08 },
+  strike: { advance: .29, lift: .26, tilt: .07, squash: .08 },
+  follow: { advance: .10, lift: .10, tilt: .025 },
+};
+
+export function heroAttackPose(hero: HeroId, effect: CombatEffect, progress: number) {
+  const move = hero === 'loren' && (effect === 'slash' || effect === 'resonance') ? sword : lantern;
+  return enemyAttackPose(move, progress, 'strike');
+}
+
+export function enemyAttackPose(motion: AttackMotion, progress: number, move: EnemyMove) {
   const keyframes: [number, Pose, number][] = [
-    [0, {}, enemyPose.ready], [.24, motion.ready, enemyPose.strike], [peak, motion.strike, enemyPose.follow],
+    [0, {}, enemyPose.ready], [.24, motion.ready, enemyPose.ready],
+    [peak, motion.strike, enemyPose.strike], [hold, motion.strike, enemyPose.strike],
     [followThrough, motion.follow, enemyPose.follow], [1, {}, enemyPose.rest],
   ];
-  const index = progress < .24 ? 0 : progress < peak ? 1 : progress < followThrough ? 2 : 3;
+  const index = progress < .24 ? 0 : progress < peak ? 1 : progress < hold ? 2 : progress < followThrough ? 3 : 4;
   const [start, from, pose] = keyframes[index];
   const [end, to] = keyframes[index + 1];
-  const frame = progress >= 1 ? enemyPose.rest : progress >= peak && progress < .48 ? enemyPose.strike : pose;
+  const frame = progress >= 1 ? enemyPose.rest : pose;
   const t = Math.max(0, Math.min(1, (progress - start) / (end - start)));
-  const ease = progress < peak && progress >= .24 ? t * t : t * (2 - t);
+  const ease = index === 1 ? t * t : t * (2 - t);
   const value = (axis: keyof Pose) => (from[axis] ?? 0) * (1 - ease) + (to[axis] ?? 0) * ease;
   const force = move === 'heavy' ? 1.24 : move === 'sweep' ? 1.12 : 1;
-  return { frame: frame, advance: value('advance') * force, lift: value('lift') * force,
+  return { frame, advance: value('advance') * force, lift: value('lift') * force,
     tilt: value('tilt') * force, squash: value('squash') * force };
 }

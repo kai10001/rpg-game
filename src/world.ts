@@ -22,11 +22,11 @@ const storyLighting: Record<StoryTone, { color: number; light: number; sun: numb
   dawn: { color: 0xffcf81, light: 46, sun: 4.2, sky: 2.5 },
 };
 import { pixelTexture } from './sprites';
-import { enemyAttackPose, enemyAttackTiming, enemyMotions, enemyPose, type EnemyMove } from './enemy-motion';
+import { enemyAttackPose, enemyAttackTiming, enemyMotions, enemyPose, heroAttackPose, type EnemyMove } from './enemy-motion';
 import { enemyArtKey, NPC_ART } from './character-art';
 import { areaArt, lantern } from './art';
 
-type CombatVisual = CombatEffect | 'roots';
+type CombatVisual = CombatEffect | 'roots' | 'shatter';
 
 export type Obstacle = { x: number; z: number; w: number; d: number };
 const riverHeight = 0.13;
@@ -612,7 +612,10 @@ export class World {
         s.userData.broken = a.broken;
         s.userData.defeatedAt = a.hp > 0 ? undefined : s.userData.defeatedAt ?? this.clock.elapsedTime;
         if (a.hp <= 0 && this.reducedBattleMotion) s.material.opacity = 0.2;
-      } else s.material.opacity = a.hp > 0 ? 1 : 0.2;
+      } else {
+        s.material.opacity = a.hp > 0 ? 1 : 0.2;
+        s.userData.guarding = a.hp > 0 && b.guarding.includes(a.id);
+      }
     }
   }
   numberEffect(id: string, amount: number, healing = false) {
@@ -623,11 +626,11 @@ export class World {
     const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, transparent: true, depthTest: false })); sprite.scale.set(1.8, 0.9, 1); sprite.position.copy(target.position).add(new THREE.Vector3(0, 1.2, 0)); sprite.renderOrder = 100;
     this.actorRoot.add(sprite); this.effects.push({ sprite, start: this.clock.elapsedTime, y: sprite.position.y });
   }
-  private combatTexture(effect: CombatVisual) {
-    const key = `combat-${effect}`; if (this.tex.has(key)) return this.tex.get(key)!;
+  private combatTexture(effect: CombatVisual, phase: 'cast' | 'impact') {
+    const key = `combat-${effect}-${phase}`; if (this.tex.has(key)) return this.tex.get(key)!;
     const canvas = document.createElement('canvas'); canvas.width = canvas.height = 32;
     const c = canvas.getContext('2d')!;
-    const colors: Record<CombatVisual, string> = { slash: '#e5b980', fire: '#ff9a56', star: '#9de7e1', resonance: '#ffcf83', heal: '#b6ecc5', roots: '#c6945e' };
+    const colors: Record<CombatVisual, string> = { slash: '#e5b980', fire: '#ff9a56', star: '#9de7e1', resonance: '#ffcf83', heal: '#b6ecc5', roots: '#c6945e', shatter: '#88d5e7' };
     const pixel = (color: string, x: number, y: number, w: number, h: number) => {
       c.fillStyle = color; c.fillRect(x, y, w, h);
     };
@@ -638,7 +641,26 @@ export class World {
         pixel(colors.slash, 14 + curve - thickness, y, thickness, 1);
         if (curve > 7) pixel('#fff2cd', 13 + curve, y, 1, 1);
       }
-      pixel('#fff2cd', 9, 15, 11, 2); pixel('#fff2cd', 13, 11, 2, 10);
+      pixel('#a66c67', 13, 6, 2, 4); pixel('#e5b980', 9, 10, 4, 2);
+      pixel('#fff2cd', 6, 16, 8, 1); pixel('#e5b980', 10, 22, 5, 2);
+    } else if (effect === 'shatter' || effect === 'resonance') {
+      const accent = effect === 'shatter' ? '#556eab' : '#b26d51';
+      for (let y = 3; y < 29; y++) {
+        const edge = Math.round((13 - Math.abs(y - 16)) * 1.03);
+        if (edge >= 0 && (effect !== 'shatter' || y < 12 || y > 18)) {
+          pixel(accent, 15 - edge, y, 2, 1); pixel(colors[effect], 16 + edge, y, 2, 1);
+        }
+      }
+      for (const [x, y, w, h] of [[3, 6, 3, 1], [25, 8, 3, 2], [6, 23, 3, 2], [23, 25, 4, 1]]) {
+        pixel(colors[effect], x, y, w, h); pixel('#fff4d5', x + 1, y - 1, 1, 3);
+      }
+      pixel('#fff4d5', 16, 9, 1, 15); pixel(colors[effect], 10, 16, 13, 1);
+    } else if (effect === 'heal') {
+      pixel(colors.heal, 14, 8, 4, 16); pixel(colors.heal, 8, 14, 16, 4);
+      pixel('#fff4d5', 15, 13, 2, 6); pixel('#fff4d5', 13, 15, 6, 2);
+      for (const [x, y] of [[4, 10], [24, 6], [8, 25], [25, 22]]) {
+        pixel('#6aa8a2', x, y, 3, 3); pixel(colors.heal, x + 1, y - 1, 1, 4);
+      }
     } else if (effect === 'roots') {
       for (let x = 2; x < 30; x++) {
         const y = 7 + Math.floor((x - 16) ** 2 / 17);
@@ -651,6 +673,9 @@ export class World {
       pixel('#c15f50', 8, 16, 16, 9); pixel(colors.fire, 10, 11, 13, 15);
       pixel(colors.fire, 13, 6, 6, 8); pixel('#ffca7c', 12, 16, 8, 9);
       pixel('#fff0b7', 15, 17, 3, 6); pixel(colors.fire, 22, 8, 2, 3);
+      if (phase === 'impact') {
+        for (const [x, y] of [[5, 13], [9, 5], [25, 9], [26, 19], [7, 24]]) pixel(colors.fire, x, y, 2, 3);
+      }
     } else {
       for (let i = 0; i < 11; i++) {
         const width = 1 + Math.floor(i / 3);
@@ -665,9 +690,9 @@ export class World {
     const texture = new THREE.CanvasTexture(canvas); texture.magFilter = texture.minFilter = THREE.NearestFilter; texture.colorSpace = THREE.SRGBColorSpace; this.tex.set(key, texture); return texture;
   }
   private spawnCombatEffect(from: THREE.Vector3, to: THREE.Vector3, effect: CombatVisual, phase: 'cast' | 'impact', delay = 0) {
-    const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.combatTexture(effect), transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending }));
+    const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.combatTexture(effect, phase), transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending }));
     sprite.renderOrder = 20; sprite.position.copy(from); sprite.material.opacity = delay ? 0 : 1; this.actorRoot.add(sprite);
-    const duration = phase === 'cast' ? delay ? enemyAttackTiming.impact / 1000 - delay : .24 : .38;
+    const duration = phase === 'cast' ? enemyAttackTiming.impact / 1000 - delay : effect === 'resonance' ? .48 : .34;
     this.combatFx.push({ sprite, from: from.clone(), to: to.clone(), effect, phase, start: this.clock.elapsedTime + delay, duration });
   }
   attackEffect(source: string | undefined, target: string, effect: CombatEffect, move?: EnemyMove) {
@@ -675,20 +700,28 @@ export class World {
     const victim = this.sprites.get(target); if (!victim || this.reducedBattleMotion) return;
     const from = (attacker ?? victim).position.clone().add(new THREE.Vector3(0,0.4,0));
     const to = victim.position.clone().add(new THREE.Vector3(0,0.3,0));
-    if (attacker) {
-      const origin = attacker.userData.restPosition as THREE.Vector3;
+    const actors = effect === 'resonance' ? [this.sprites.get('lien'), this.sprites.get('loren')] : [attacker];
+    for (const actor of actors) {
+      if (!actor) continue;
+      const origin = actor.userData.restPosition as THREE.Vector3;
       const heading = victim.position.clone().sub(origin).setY(0).normalize();
-      attacker.userData.attack = { start: this.clock.elapsedTime, origin: attacker.position.clone(), heading, effect, move };
+      actor.userData.attack = { start: this.clock.elapsedTime, origin, heading, effect, move };
     }
-    this.spawnCombatEffect(from, to, move === 'sweep' ? 'roots' : effect, 'cast', move ? .09 : 0);
+    // Sword and root arcs belong to the strike beat; spell bolts travel out of the casting pose.
+    if (effect !== 'slash') this.spawnCombatEffect(from, to, effect, 'cast', .085);
   }
-  hitEffect(id: string, effect: CombatEffect, source?: string, stagger = false) {
+  hitEffect(id: string, effect: CombatEffect, source?: string, stagger = false, sweeping = false) {
     const victim = this.sprites.get(id); if (!victim) return;
     const center = victim.position.clone().add(new THREE.Vector3(0,0.25,0));
-    this.spawnCombatEffect(center, center, effect, 'impact');
+    const attacker = source ? this.sprites.get(source) : undefined;
+    const visual = stagger ? 'shatter' : sweeping ? 'roots' : effect;
+    const from = center.clone();
+    if ((visual === 'slash' || visual === 'roots') && attacker && !this.reducedBattleMotion) {
+      from.lerp(attacker.position, .24);
+    }
+    this.spawnCombatEffect(from, center, visual, 'impact');
     if (effect !== 'heal' && !this.reducedBattleMotion) {
-      const attacker = source ? this.sprites.get(source) : undefined;
-      const origin = victim.position.clone();
+      const origin = victim.userData.restPosition as THREE.Vector3;
       const heading = attacker ? origin.clone().sub(attacker.userData.restPosition).setY(0).normalize() : new THREE.Vector3(1, 0, 0);
       victim.userData.flashUntil = this.clock.elapsedTime + 0.18;
       victim.userData.hit = { start: this.clock.elapsedTime, origin, heading, stagger };
@@ -714,7 +747,7 @@ export class World {
       s.position.addScaledVector(attack.heading, pose.advance);
     } else if (hit && !still) {
       const progress = Math.min(1, (t - hit.start) / .30);
-      const recoil = Math.sin(progress * Math.PI) * (hit.stagger ? 1.6 : 1);
+      const recoil = (1 - progress) ** 2 * (hit.stagger ? 1.6 : 1);
       frame = hit.stagger ? enemyPose.broken : enemyPose.hit;
       s.position.addScaledVector(hit.heading, recoil * motion.recoil);
       tilt = (screenRight.dot(hit.heading) < 0 ? 1 : -1) * .21 * recoil;
@@ -792,9 +825,11 @@ export class World {
     }
     if (ground) return { position: { x: ground.x, z: ground.z } };
   }
-  screenDirection(dx: number, dz: number) {
+  screenDirection(dx: number, dz: number, matchScreenAngle = false) {
     const right = new THREE.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 0);
     const back = new THREE.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 2);
+    // Compensate for the tilted camera foreshortening movement along the screen's vertical axis.
+    if (matchScreenAngle) dz /= back.y;
     back.y = 0; back.normalize();
     return { x: right.x * dx + back.x * dz, z: right.z * dx + back.z * dz };
   }
@@ -969,38 +1004,59 @@ export class World {
         if (attack && t - attack.start >= enemyAttackTiming.duration / 1000) delete s.userData.attack;
         if (hit && t - hit.start >= .30) delete s.userData.hit;
         this.animateEnemy(s, motion, t, s.userData.charging || id === 'forest-elite' && atBridge, reducedBattleMotion, screenRight);
-      } else {
-        if (attack) {
-          const p = Math.min(1, (t - attack.start) / 0.58); const arc = Math.sin(p * Math.PI);
-          s.position.copy(attack.origin);
-          if (!reducedBattleMotion && attack.effect === 'slash') {
-            s.position.addScaledVector(attack.heading, arc * 0.9); s.material.rotation = arc * -0.14;
-          } else if (!reducedBattleMotion) s.position.y += arc * 0.18;
-          const direction = screenRight.dot(attack.heading) < 0 ? 3 : 1;
-          s.material.map = this.texture(kind, !reducedBattleMotion && p < 0.8 ? 4 : 0, direction);
-          if (p >= 1) { s.material.rotation = 0; delete s.userData.attack; }
-        }
-        if (hit) {
-          const p = Math.min(1, (t - hit.start) / 0.35);
-          s.position.copy(hit.origin);
-          if (!reducedBattleMotion) {
-            s.position.x += Math.sin(p * Math.PI * 3) * (1-p) * 0.2; s.material.rotation = Math.sin(p * Math.PI) * 0.12;
-          } else s.material.rotation = 0;
-          if (p >= 1) { s.material.rotation = 0; delete s.userData.hit; }
+      } else if (this.battle && (kind === 'lien' || kind === 'loren')) {
+        const { restPosition, restScale, guarding } = s.userData;
+        s.position.copy(restPosition);
+        s.scale.copy(restScale);
+        s.material.rotation = 0;
+        if (hit && (reducedBattleMotion || t - hit.start >= .28)) delete s.userData.hit;
+        if (attack && (reducedBattleMotion || (t - attack.start) * 1000 >= enemyAttackTiming.duration)) delete s.userData.attack;
+
+        if (s.userData.hit) {
+          const recoil = (1 - (t - hit.start) / .28) ** 2;
+          s.position.addScaledVector(hit.heading, .38 * recoil);
+          s.material.rotation = (screenRight.dot(hit.heading) < 0 ? .18 : -.18) * recoil;
+        } else if (s.userData.attack) {
+          const pose = heroAttackPose(kind, attack.effect, (t - attack.start) * 1000 / enemyAttackTiming.duration);
+          const facing = screenRight.dot(attack.heading) < 0 ? 3 : 1;
+          s.position.addScaledVector(attack.heading, pose.advance);
+          s.position.y += pose.lift + restPosition.y * pose.squash;
+          s.scale.set(restScale.x * (1 - pose.squash * .28), restScale.y * (1 + pose.squash), 1);
+          s.material.rotation = (facing === 3 ? 1 : -1) * pose.tilt;
+          s.material.map = this.texture(kind, pose.frame === enemyPose.strike ? 4 : 0, facing);
+        } else {
+          s.material.map = this.texture(kind, 0, 1);
+          if (guarding && !reducedBattleMotion) {
+            s.position.y -= .09;
+            s.scale.y *= .92;
+            s.material.rotation = .07;
+          }
         }
       }
       if (this.battle) s.userData.shadow.position.set(s.position.x, 0.07, s.position.z);
       s.material.color.set(!reducedBattleMotion && s.userData.flashUntil > t ? 0xffa979 : 0xffffff);
     }
+    let impactEmphasis = 0;
     this.combatFx = this.combatFx.filter(fx => {
       if (t < fx.start && !reducedBattleMotion) return true;
       const duration = reducedBattleMotion ? 0.06 : fx.duration;
-      const p = reducedBattleMotion && fx.phase === 'cast' ? 1 : Math.min(1, (t - fx.start) / duration);
+      const p = reducedBattleMotion && fx.phase === 'cast' ? 1 : THREE.MathUtils.clamp((t - fx.start) / duration, 0, 1);
       if (p >= 1) { fx.sprite.removeFromParent(); fx.sprite.material.dispose(); return false; }
-      fx.sprite.position.lerpVectors(fx.from, fx.to, fx.phase === 'cast' ? p : 1);
-      const size = reducedBattleMotion ? 0.85 : fx.phase === 'cast' ? fx.effect === 'roots' ? 2.8 : fx.effect === 'slash' ? 1.4 : 0.7 + p * 0.5 : (fx.effect === 'resonance' ? 3.6 : 2) * (0.5 + p);
-      fx.sprite.scale.setScalar(size); fx.sprite.material.opacity = fx.phase === 'cast' ? Math.sin(p*Math.PI) : 1-p;
-      if (!reducedBattleMotion) fx.sprite.material.rotation = fx.effect === 'slash' ? -0.7 + p*1.4 : p*0.6;
+      if (this.battle && !reducedBattleMotion && fx.phase === 'impact'
+        && (fx.effect === 'resonance' || fx.effect === 'shatter')) {
+        impactEmphasis = Math.max(impactEmphasis, Math.sin(p * Math.PI));
+      }
+      const arc = fx.effect === 'slash' || fx.effect === 'roots';
+      const travel = fx.phase === 'cast' ? p : arc && !reducedBattleMotion ? 1 - (1 - p) ** 3 : 1;
+      fx.sprite.position.lerpVectors(fx.from, fx.to, travel);
+      const size = fx.effect === 'resonance' ? 3.1 : fx.effect === 'roots' ? 2.65 : arc ? 1.85 : 1.55;
+      fx.sprite.scale.setScalar(reducedBattleMotion ? .85 : fx.phase === 'cast' ? .55 + p * .68 : size * (.78 + p * .52));
+      fx.sprite.material.opacity = fx.phase === 'cast' ? .85 * Math.sin(p * Math.PI * .82) : .9 * (1 - p);
+      if (!reducedBattleMotion && arc) {
+        const facing = screenRight.dot(fx.to) < screenRight.dot(fx.from) ? -1 : 1;
+        fx.sprite.scale.x *= facing;
+        fx.sprite.material.rotation = facing * (.48 - .96 * p);
+      }
       return true;
     });
     this.effects = this.effects.filter(effect => {
@@ -1033,7 +1089,8 @@ export class World {
     if (interaction) this.target.copy(interaction.center);
     this.cameraFocus.lerp(this.target, interaction ? turn : still ? 1 : 1 - Math.exp(-dt * (cinematic ? 4.2 : atBridge ? 3.8 : 2.8)));
     const storyViewHeight = THREE.MathUtils.lerp(baseHeight, this.storyHeight, this.storyBlend);
-    const height = THREE.MathUtils.lerp(storyViewHeight, Math.max(4.5, 3.8 / aspect), this.interactionBlend);
+    const height = THREE.MathUtils.lerp(storyViewHeight, Math.max(4.5, 3.8 / aspect), this.interactionBlend)
+      * (1 - .035 * impactEmphasis * follow * (1 - this.storyBlend));
     const normalShift = Math.max(this.storyBlend * height * 0.24, this.battle ? height * 0.22 * (1 - follow) : 0);
     const shift = THREE.MathUtils.lerp(normalShift, height * 0.38, this.interactionBlend);
     this.camera.left = -height * aspect; this.camera.right = height * aspect;
