@@ -10,7 +10,7 @@ async page => {
   const act = async action => { await page.evaluate(action => window.__starlight.action(action), action); await ready(); };
 
   await page.setViewportSize({ width: 1280, height: 720 });
-  await page.goto('http://localhost:5173');
+  await page.goto('http://localhost:5173/?legacy');
   await page.getByRole('button', { name: '啟程 BEGIN YOUR JOURNEY' }).click();
   await skip();
   await interact('elder');

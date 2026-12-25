@@ -34,10 +34,10 @@ export const EXTRA_ZONES = {
 } satisfies Record<string, Zone>;
 
 export const MEDIUM_FOES: Record<string, EnemyTemplate> = {
-  railkeeper: { name: '末班巡軌者', hp: 320, atk: 24, def: 10, speed: 6, weakness: 'fire', xp: 55, gold: 45, color: '#b8a36c', shape: 'knight' },
-  'echo-rook': { name: '離巢鳴鷲', hp: 340, atk: 28, def: 9, speed: 9, weakness: 'slash', xp: 65, gold: 55, color: '#c0afb9', shape: 'raven' },
-  pagekeeper: { name: '白頁典守', hp: 410, atk: 32, def: 14, speed: 7, weakness: 'star', xp: 75, gold: 65, color: '#c6d5c8', shape: 'knight' },
-  'oath-echo': { name: '誓約殘像', hp: 460, atk: 37, def: 14, speed: 8, weakness: 'slash', xp: 90, gold: 70, color: '#aca3d9', shape: 'knight' },
+  railkeeper: { name: '末班巡軌者', hp: 445, atk: 30, def: 10, speed: 6, weakness: 'fire', xp: 55, gold: 45, color: '#b8a36c', shape: 'knight' },
+  'echo-rook': { name: '離巢鳴鷲', hp: 490, atk: 34, def: 9, speed: 9, weakness: 'slash', xp: 65, gold: 55, color: '#c0afb9', shape: 'raven' },
+  pagekeeper: { name: '白頁典守', hp: 555, atk: 39, def: 14, speed: 7, weakness: 'star', xp: 75, gold: 65, color: '#c6d5c8', shape: 'knight' },
+  'oath-echo': { name: '誓約殘像', hp: 685, atk: 45, def: 14, speed: 8, weakness: 'slash', xp: 90, gold: 70, color: '#aca3d9', shape: 'knight' },
 };
 
 export type StoryStep = { scene: string; target: string; prompt: string; part?: number; lines?: [number, number]; battle?: boolean };
@@ -49,7 +49,7 @@ const chapter = (zone: ZoneId, title: string, exit: string | null, result: strin
 export const MEDIUM_CHAPTERS = [
   chapter('village', '序章 · 長夜的微光', 'forest-exit', '莉恩接下婆婆的委託，與洛恩約定一同出發。',
     step('P00', 'opening', '與洛恩相遇'), step('P01', 'elder', '向守燈婆婆接下委託'),
-    [step('P02', 'merchant', '到商攤向行腳商人打招呼'), step('P03', 'child', '到窗邊和米菈交談')],
+    [step('P02', 'merchant', '向商人領取路糧'), step('P03', 'child', '聽米菈敲窗')],
     step('P04', 'forest-exit', '在北方小徑詢問洛恩是否同行'), step('P05', 'forest-exit', '解開北門鐘譜，從小徑出發')),
   chapter('forest', '第一章 · 森林會記得', 'waterway-exit', '三盞路燈重亮，古橋守木交出了第一縷星火。',
     step('C1-01', 'f1', '擊退入口的露珠軟泥，試用弱點攻擊', { battle: true }),

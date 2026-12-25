@@ -143,3 +143,11 @@
 [角色圖集](../../src/assets/characters/)的單格為 52 × 64 像素，依序為正面、朝右、背面、朝左四列。NPC 每列一格，敵人每列有站姿和出手兩格。地圖使用四方向貼圖，對話肖像從正面取樣。回憶角色共用圖集，並套用劇情光色與透明度。
 
 需要重新打包 ImageGen 來源圖時，將來源放入各自的 `npc/` 與 `enemy/` 子資料夾，再於專案根目錄執行 `node scripts/pack-character-sprites.mjs <來源資料夾>`，需要 FFmpeg 與 FFprobe。
+
+## Phase 7　四位同行者
+
+[四人原稿](companions-hd.png) 為 1254 × 1254 的方形合圖，以內建圖像生成工具製作。遊戲以 [companions.jpg](../../src/assets/companions.jpg) 分象限顯示，左上瑟菲、右上凱爾、左下伊朵、右下芙蕾。原稿無須載入。像素圖依立繪特徵另用 [cast.ts](../../src/star/cast.ts) 繪製，52 × 64 格，含四向待機、交替步伐與出招姿勢。共用的舊版角色圖集未更動。
+
+本次設計提示整理如下，供後續美術延伸使用。
+
+> Original hand-painted fantasy RPG portrait sheet. Four equally sized, edge-to-edge square character portraits in a 2 × 2 composition, no type or borders. Luminous gouache and watercolor, warm rim lighting, painterly night scenery, detailed fabrics. Top left, Sefi, a hunter with an auburn braid and a feather in her pointed green hood, teal cloak and forest fireflies. Top right, Keel, a dark-haired traveler with slight stubble, burgundy brimmed hat with a ticket in its band, gold scarf at a lamplit station. Bottom left, Ido, a dark-skinned tuner with a curly black puff, brass goggles, coral scarf, indigo coat in the snowy highlands. Bottom right, Frey, a lilac-haired archivist with a bun, round glasses, ivory and purple clothing, holding a book in a warm library.

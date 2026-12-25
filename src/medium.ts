@@ -108,8 +108,9 @@ export function mediumLines(state: GameState, step: StoryStep): string[][] {
   let lines = MEDIUM_TEXT[step.scene].lines;
   if (step.lines) lines = lines.slice(...step.lines);
   if (step.scene === 'C5-02' && mediumSteps(state).length === 1) lines = [...lines, ...MEDIUM_TEXT[step.scene].lines.slice(3)];
-  if (step.scene === 'C2-03' && !done(state, 'pendant-quest')) {
-    lines = lines.map(([speaker, line]) => [speaker, line.replace('米菈的風鈴', '村口每天都有人回應的鈴')]);
+  if (step.scene === 'C8-06') {
+    const answer = done(state, 'paper-boat') ? '一艘紙船從乾涸的鐘腹裡浮起。船頭歪歪扭扭地寫著「兩位，回程」。' : '兩短，一長。米菈在山下敲響窗框。莉恩屈起指節，在鐘壁上敲了回去。';
+    return [...lines.slice(0,3), ['旁白',answer], ...lines.slice(3)];
   }
   if (step.scene === 'C2-04') return [...lines.slice(0, 3), ...lines.slice(5)];
   return lines;
@@ -134,11 +135,17 @@ export function epilogueLines(state: GameState, id: string): string[][] {
     ...(done(state, 'forest-song') ? [['旁白','莉恩終於把第三盞燈的歌唱完。']]
       : [['莉恩','回程聽見森林像在唱歌。'], ['守燈婆婆','改天我教妳唱。']]),
   ];
+  if (id === 'E06') return [
+    ['洛恩', done(state,'asked-echo') ? '昨天空著的那張椅子，我還記得。我想把它修一修，放在橋頭。' : '那天有人喊我吃飯。今天換我喊。莉恩，湯要涼了！'],
+    ['莉恩', done(state,'shared-lantern') ? '下一班誰願意提燈？……哎，你們別搶，排隊呀。' : '我把燈放桌上了。今晚留在這裡，給大家照碗裡的湯。'],
+    ...script,
+    ...(done(state,'SQ09') ? [['旁白','婆婆的下午空班寫在桌上的輪值簿。']] : []),
+    ...(done(state,'SQ12') ? [['旁白','巡燈表仍有空白，留給之後願意接班的人。']] : []),
+  ];
   const extras: Record<string, [string, string][]> = {
     E03: [['SQ03','公告上多了伊朵的修聲教學預告。'], ['SQ04','失物桌的舊票有了本人確認的註記。']],
     E04: [['SQ05','棚邊的標示讓人路避開巢聲。'], ['SQ06','工具架還留著給下一班的空位。']],
     E05: [['SQ07','桌上有已核對的本人副本。'], ['SQ08','小鈴旁放著「下次再談」的紙。']],
-    E06: [['SQ09','婆婆的下午空班寫在桌上的輪值簿。'], ['SQ12','巡燈表仍有空白，留給之後願意接班的人。']],
   };
   if (id === 'E02') return [...(done(state, 'pendant-reward') ? script.slice(0, 3) : script.slice(3, 5)), ...script.slice(5)];
   return [...script, ...(extras[id] ?? []).filter(([flag]) => done(state, flag)).map(([, line]) => ['旁白', line])];

@@ -31,13 +31,49 @@ export async function loadCharacterAtlases() {
   }));
 }
 
+// Both village walkers carry something in front. Keep their grip steady while
+// the boots alternate between planting, pushing off and clearing the ground.
+function walkingProfile(ctx: CanvasRenderingContext2D, atlas: HTMLImageElement, frame: number, left: boolean, apron: boolean) {
+  if (left) {
+    ctx.translate(width, 0);
+    ctx.scale(-1, 1);
+  }
+  const phase = frame - 1;
+  const hem = apron ? 50 : 48;
+  const bob = [1, 2, 0, -1][phase % 4];
+  for (const far of [true, false]) {
+    const pose = (phase + (far ? 4 : 0)) % 8;
+    const stride = [6, 3, 0, -3, -6, -5, 0, 5][pose];
+    const lift = [0, 0, 0, 0, 1, 4, 3, 1][pose];
+    const ankle = 55 - lift;
+    ctx.filter = far ? 'brightness(65%)' : 'none';
+    for (let y = hem - 3; y < ankle; y++) {
+      const weight = (y - hem + 3) / (ankle - hem + 3);
+      const bend = pose >= 5 ? 3 * Math.sin(weight * Math.PI) : 0;
+      const x = Math.round(stride * weight + bend);
+      const row = Math.min(54, y + lift);
+      ctx.drawImage(atlas, 21, height + row, 11, 1, 21 + x, y, 11, 1);
+    }
+    ctx.drawImage(atlas, 21, height + 55, 14, 7, 21 + stride, ankle, 14, 7);
+  }
+  ctx.filter = 'none';
+  const swing = [0, 1, 2, 1, 0, -1, -2, -1][phase];
+  // Move the near sleeve opposite its boot. Leave the far hand and tool intact.
+  ctx.drawImage(atlas, 0, height, width, hem, 0, bob, width, hem);
+  const shoulder = apron ? 22 : 23;
+  for (let row = 30; row < 44; row++) {
+    const shift = Math.round(swing * Math.min(1, (row - 30) / 8));
+    ctx.drawImage(atlas, shoulder, height + row, 8, 1, shoulder + shift, row + bob, 8, 1);
+  }
+}
+
 export function pixelTexture(kind: string, frame = 0, direction = 0, portrait = false): THREE.CanvasTexture {
   const atlas = atlases.get(kind);
   if (atlas) {
     const canvas = document.createElement('canvas');
     canvas.width = width;
     canvas.height = height;
-    const context = canvas.getContext('2d')!;
+    const context = canvas.getContext('2d', { willReadFrequently: !portrait })!;
     context.imageSmoothingEnabled = false;
     if (portrait) {
       if (Object.hasOwn(heroAtlasUrls, kind) || Object.hasOwn(TRAVELER_ART, kind)) {
@@ -45,6 +81,8 @@ export function pixelTexture(kind: string, frame = 0, direction = 0, portrait = 
       } else {
         context.drawImage(atlas, 0, 0, width, height, 0, 0, width, height);
       }
+    } else if ((kind === 'resident-a' || kind === 'apprentice') && frame > 0 && direction % 2 === 1) {
+      walkingProfile(context, atlas, frame, direction === 3, kind === 'apprentice');
     } else {
       const column = Object.hasOwn(heroAtlasUrls, kind)
         ? frame === 4 ? 3 : [0, 1, 0, 2][frame]
@@ -56,11 +94,12 @@ export function pixelTexture(kind: string, frame = 0, direction = 0, portrait = 
   const canvas = document.createElement('canvas');
   canvas.width = 48;
   canvas.height = 60;
-  const context = canvas.getContext('2d')!;
+  const context = canvas.getContext('2d', { willReadFrequently: !portrait })!;
   const npc = TRAVELER_ART[kind];
   if (npc || kind === 'lien' || kind === 'loren') {
     if (direction === 3) { context.translate(48, 0); context.scale(-1, 1); }
-    drawTraveler(context, npc ?? (kind === 'lien' ? mage : knight), frame, direction);
+    const walker = kind === 'resident-a' || kind === 'apprentice';
+    drawTraveler(context, npc ?? (kind === 'lien' ? mage : knight), walker ? Math.floor(frame / 2) % 4 : frame, direction);
   } else {
     if (direction === 3) { context.translate(48, 0); context.scale(-1, 1); }
     drawEnemy(context, kind, frame);

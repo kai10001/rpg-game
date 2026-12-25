@@ -1,3 +1,4 @@
+import { isFacade, type Facade } from './scenery';
 import { ALL_ZONES, ENEMIES, type ZoneId, type Interactable } from './data';
 import { MEDIUM_NOTES, MEDIUM_POINTS, MEDIUM_QUESTS, MEDIUM_ROUTE, MEDIUM_TALKS, MEDIUM_TEXT } from './medium-content';
 import { FIELD_CLUES } from './puzzles';
@@ -12,8 +13,9 @@ export const kinds = {
 export type Kind = keyof typeof kinds;
 export interface MapItem {
   zone: ZoneId; id: string; kind: Kind; label: string; x: number; z: number;
-  enemies?: string[]; removed?: boolean; text?: string; actor?: string; scale?: number; angle?: number;
+  enemies?: string[]; removed?: boolean; text?: string; actor?: string; facade?: Facade; scale?: number; angle?: number;
 }
+export const houseStyle = (p:MapItem) => p.facade ?? (p.id==='waiting-room' ? 'station' : p.id==='workshop' ? 'studio' : undefined);
 export const canTransform = (kind: Kind) => ['house','tower','tree','feature'].includes(kind);
 export type Layout = { version: 1; items: MapItem[] };
 export const storageKey = 'starlight-map-layout-v1';
@@ -106,7 +108,8 @@ export function parseLayout(text: string): Layout {
     const hasText = !base && (p.kind === 'npc' || p.kind === 'story');
     if (hasText && (typeof p.text !== 'string' || !p.text.trim() || p.text.length > 1500)) throw Error('對話或告示需為 1–1500 字。');
     if (!base && p.kind === 'npc' && (typeof p.actor !== 'string' || !Object.hasOwn(NPC_ART,p.actor))) throw Error('未知的人物外觀。');
-    return {...(p.scale && p.scale !== 1 ? {scale:p.scale} : {}),...(p.angle ? {angle:p.angle} : {}),...(hasText ? {text:p.text!.trim(),actor:p.kind === 'npc' ? p.actor : undefined} : {}),id:p.id,zone:p.zone,kind:p.kind,label:p.label.trim(),x:p.x,z:p.z,...(p.kind === 'enemy' ? {enemies:[...p.enemies!]} : {}), ...(p.removed ? {removed:true} : {})};
+    if (p.facade !== undefined && (p.kind !== 'house' || !isFacade(p.facade))) throw Error('未知的建築樣式。');
+    return {...(p.facade ? {facade:p.facade} : {}),...(p.scale && p.scale !== 1 ? {scale:p.scale} : {}),...(p.angle ? {angle:p.angle} : {}),...(hasText ? {text:p.text!.trim(),actor:p.kind === 'npc' ? p.actor : undefined} : {}),id:p.id,zone:p.zone,kind:p.kind,label:p.label.trim(),x:p.x,z:p.z,...(p.kind === 'enemy' ? {enemies:[...p.enemies!]} : {}), ...(p.removed ? {removed:true} : {})};
   });
   return {version:1,items};
 }

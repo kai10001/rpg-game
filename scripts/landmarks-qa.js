@@ -5,7 +5,7 @@ async page => {
   const moveTo = (x, z) => page.evaluate(({ x, z }) => window.__starlight.moveTo(x, z), { x, z });
   const marker = id => page.locator(`[data-marker="${id}"]`);
   await page.setViewportSize({ width: 956, height: 540 });
-  await page.goto('http://localhost:5173');
+  await page.goto('http://localhost:5173/?legacy');
   await page.getByRole('button', { name: '啟程 BEGIN YOUR JOURNEY' }).click();
   await page.keyboard.press('Escape');
   await marker('child').waitFor({ state: 'visible' });

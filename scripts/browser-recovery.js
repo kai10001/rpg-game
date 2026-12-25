@@ -1,6 +1,7 @@
 async (page) => {
   const checks=[];
-  await page.goto('http://localhost:5173');
+  await page.goto('http://localhost:5173/?legacy');
+  await page.locator('.title-actions').waitFor();
   await page.evaluate(() => {
     const g=window.__starlight; g.fixture('waterway',{ready:true}); const s=g.getState();
     s.party.forEach(h=>h.hp=1); s.settings.reducedMotion=true; s.position={x:0,z:7};
@@ -35,7 +36,7 @@ async (page) => {
   // A fresh browser context keeps blocked-storage checks separate from saved progress.
   const context=await page.context().browser().newContext(); const blocked=await context.newPage();
   await blocked.addInitScript(()=>{Object.defineProperty(window,'localStorage',{get(){throw new DOMException('Blocked','SecurityError');}});});
-  await blocked.goto('http://localhost:5173'); await blocked.getByRole('button',{name:'啟程 BEGIN YOUR JOURNEY'}).click(); await blocked.getByRole('button',{name:'略過對話'}).click();
+  await blocked.goto('http://localhost:5173/?legacy'); await blocked.getByRole('button',{name:'啟程 BEGIN YOUR JOURNEY'}).click(); await blocked.getByRole('button',{name:'略過對話'}).click();
   if(!(await blocked.locator('#toast').innerText()).includes('無法儲存')) throw new Error('Blocked storage not surfaced');
   checks.push('Blocked localStorage does not prevent new game and shows warning'); await context.close();
   return {checks};

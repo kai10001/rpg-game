@@ -1,6 +1,6 @@
 async page => {
   const errors=[]; page.on('pageerror', error=>errors.push(error.message));
-  await page.goto('http://localhost:5173'); await page.setViewportSize({width:1280,height:720});
+  await page.goto('http://localhost:5173/?legacy'); await page.setViewportSize({width:1280,height:720});
   await page.getByRole('button',{name:'啟程 BEGIN YOUR JOURNEY'}).click(); await page.getByRole('button',{name:'略過對話'}).click();
   await page.evaluate(async()=>{
     const resource = name => performance.getEntriesByType('resource').find(e => new URL(e.name).pathname === `/src/${name}.ts`).name;

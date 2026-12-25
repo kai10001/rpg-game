@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import { readFileSync, readdirSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { ZONES, ALL_ZONES, ENEMIES, SKILLS, type GameState, type Encounter } from './data';
-import { newGame, levelFor, partyLevel, areaObjects, heroStats, damage, startBattle, resolveAction, advanceEnemies, currentActor, finishBattle, grantFlag, bridgeClueFlag, completeBridgeQuest, revealedWeaknesses, enemyThreat, saveGame, loadGame, validSave, refreshStats, healParty, getObjective, migrateSave, applyItem, type Battle, type Action } from './game';
+import { newGame, levelFor, partyLevel, areaObjects, approachRoute, heroStats, damage, startBattle, resolveAction, advanceEnemies, currentActor, finishBattle, grantFlag, bridgeClueFlag, completeBridgeQuest, revealedWeaknesses, enemyThreat, saveGame, loadGame, validSave, refreshStats, healParty, getObjective, migrateSave, applyItem, type Battle, type Action } from './game';
 import { MEDIUM_CHAPTERS, MEDIUM_POINTS, MEDIUM_QUESTS } from './medium-content';
 import { finishMediumAction, finishQuestStop, finishMediumStep, mediumDestination, mediumLines, mediumProgress, mediumSteps, unlockedRegions } from './medium';
 import { boardSaved, boardValues, checkPuzzleBoard, choosePuzzleValue, nextForestBeacon, PUZZLE_BOARDS, turnValve, valveLevel, waterDrained } from './puzzles';
@@ -10,6 +10,21 @@ import { dialogueArtKey, ECLIPSE_FORM, enemyArtKey, NPC_ART, TRAVELER_ART } from
 import { enemyAttackPose, enemyAttackTiming, enemyMotions, enemyPose, heroAttackPose } from './enemy-motion';
 const fixture = (id: string): Encounter => Object.values(ZONES).flatMap(z => z.encounters).find(e => e.id === id)!;
 const ready = (xp = 160) => { const s = newGame(); s.xp = xp; refreshStats(s); healParty(s); return s; };
+
+test('點選標記會繞牆走至互動範圍，無法斜穿牆角', () => {
+  const start = {x:0, z:0}, goal = {x:4, z:0};
+  const open = (x:number, z:number) => x !== 1 || Math.abs(z) >= 2;
+  const path = approachRoute(start, goal, open);
+  assert.ok(path?.length);
+  let from = start;
+  for (const p of path) {
+    assert.ok(Math.hypot(p.x - from.x, p.z - from.z) <= Math.SQRT1_2);
+    assert.ok(open(p.x,p.z) && open(from.x,p.z) && open(p.x,from.z));
+    from = p;
+  }
+  assert.ok(Math.hypot(from.x - goal.x, from.z - goal.z) < 2.2);
+  assert.equal(approachRoute(start, goal, (x,z) => x !== 0 && z !== 0), undefined);
+});
 
 test('正式主線只靠必要戰鬥可通過八區，並保存區域與記憶', () => {
   let s = newGame();
@@ -595,4 +610,59 @@ test('內建配置的互動點與遭遇都可抵達，被地標或水渠擋住�
   const turned = footprints(parse({...original('platform-car'),angle:90,scale:2}),'station').find(o => o.x === 11.25)!;
   assert.deepEqual([turned.w,turned.d],[10.2,4.4]);
   assert.equal(footprints(parse({...original('platform-car'),removed:true}),'station').length,1);
+});
+
+test('米菈的選擇會改變可用回聲與星台回信，舊記錄預設叩窗', () => {
+  const s = newGame();
+  const dawn = MEDIUM_CHAPTERS.at(-1)!.groups.at(-1)![0];
+  s.flags.push('P03');
+  assert.deepEqual(startBattle(s, fixture('f1')).echoes, ['bell']);
+  assert.match(mediumLines(s, dawn).flat().join(''), /窗框/);
+  s.flags.push('paper-boat');
+  assert.deepEqual(startBattle(s, fixture('f1')).echoes, ['boat']);
+  assert.match(mediumLines(s, dawn).flat().join(''), /紙船/);
+  s.flags.push('bridge-reward', 'H01', 'C3-06', 'SQ05', 'C6-04');
+  const battle = startBattle(s, fixture('forest-elite'));
+  assert.equal(battle.echoes.length, 6);
+  assert.ok(resolveAction(battle, {kind:'echo',id:'train'}, 1).error);
+  assert.ok(resolveAction(battle, {kind:'echo',id:'boat'}, 1).error);
+  battle.heroes[1].hp = 0;
+  battle.heroes[0].hp = 1;
+  battle.heroes[0].mp = 0;
+  battle.enemies[0].shield = 1;
+  battle.enemies[0].charging = true;
+  const use = (id:string) => resolveAction(battle, {kind:'echo',id}, 1).battle;
+  const bell = use('bell');
+  assert.ok(bell.enemies[0].broken);
+  assert.equal(currentActor(bell), currentActor(battle));
+  assert.ok(resolveAction(bell, {kind:'echo',id:'train'}, 1).error);
+  assert.equal(use('boat').heroes[0].hp, 34);
+  assert.equal(use('boat').heroes[1].hp, 0);
+  assert.equal(use('train').heroes[1].hp, 50);
+  assert.equal(use('wind').enemies[0].armor, 3);
+  assert.equal(use('bread').heroes[0].mp, 10);
+  assert.equal(use('bread').resonance, 30);
+  assert.equal(use('oath').wardUntil, 2);
+  assert.equal(battle.echoUsed, undefined);
+  assert.equal(startBattle(s, fixture('forest-elite')).echoUsed, undefined);
+});
+
+test('首領危險預告與行動一致，防禦可保住魔力與共鳴', async () => {
+  const { enemyIntent } = await import('./game');
+  function hit(template:string, ward = false) {
+    const b = startBattle(ready(), {id:template, x:0,z:0,enemies:[template]});
+    b.round = 3;
+    b.cursor = b.order.indexOf('enemy-0');
+    b.resonance = 80;
+    b.heroes[0].hp = 50;
+    if (ward) b.wardUntil = 3;
+    assert.match(enemyIntent(b,b.enemies[0]), /本回合/);
+    return advanceEnemies(b);
+  }
+  for (const id of ['railkeeper','eclipse']) assert.equal(hit(id).events.filter(e => e.type === 'damage').length, 2);
+  assert.equal(hit('oath-echo').events[0].target, 'lien');
+  assert.equal(hit('pagekeeper').battle.resonance, 40);
+  assert.equal(hit('pagekeeper',true).battle.resonance, 80);
+  const mp = (b:Battle) => b.heroes.reduce((n,h) => n + h.mp,0);
+  assert.equal(mp(hit('echo-rook').battle), mp(hit('echo-rook',true).battle) - 6);
 });

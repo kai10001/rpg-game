@@ -1,6 +1,6 @@
 import { placedObjects, customId } from './map-layout';
 import type { EnemyMove } from './enemy-motion';
-import { ENEMIES, SKILLS, ALL_ZONES as ZONES, ZONE_ORDER, type GameState, type CombatEffect, type Hero, type ItemId, type Encounter, type Element, type HeroId, type Interactable, type ZoneId } from './data';
+import { ENEMIES, SKILLS, ALL_ZONES as ZONES, ZONE_ORDER, type GameState, type CombatEffect, type Hero, type ItemId, type Encounter, type Element, type HeroId, type Interactable, type ZoneId, type Vec2 } from './data';
 import { MEDIUM_CHAPTERS, MEDIUM_NOTES } from './medium-content';
 import { finishMediumStep, mediumObjects, mediumObjective } from './medium';
 import { BEACONS, FIELD_CLUES, PUZZLE_BOARDS, VALVES, checkPuzzleBoard, choosePuzzleValue, waterDrained } from './puzzles';
@@ -72,6 +72,27 @@ export function explorationMarkers(state: GameState, nearest: ReturnType<typeof 
     .filter(({ object, distance, active, main }) => active || main || (distance <= 8 && (['npc', 'lamp'].includes(object.kind) || object.id.startsWith('sq') || object.id.startsWith('H') || state.discoveredObjectIds.includes(object.id))))
     .sort((a, b) => Number(b.active) - Number(a.active) || Number(b.main) - Number(a.main));
 }
+export const ECHOES = [
+  { id: 'bell', name: '叩窗', source: '米菈的暗號，或完成橋上未響的鈴', effect: '全敵護盾 −1，破盾可打斷蓄力', line: '米菈敲響了窗框。' },
+  { id: 'boat', name: '歸舟', source: '米菈的紙船，或完成紙船放流', effect: '全隊回復 35% 生命，不含倒地', line: '紙船載回一點燈火。' },
+  { id: 'bread', name: '分食', source: '在森林與洛恩談心', effect: '全隊回復 10 MP，共鳴 +30', line: '還有半塊，留給你。' },
+  { id: 'train', name: '末班車', source: '在灰港拿到無日期的車票', effect: '復甦一位同伴並回復 40% 生命', line: '桑榆替你留了一個位子。' },
+  { id: 'wind', name: '逆風', source: '在高地為鳴鷲引路', effect: '全敵碎甲，持續三次行動', line: '高地的風掀開了甲片。' },
+  { id: 'oath', name: '換班', source: '回村完成輪值安排', effect: '全隊防禦至下回合結束', line: '燈交給我。你歇一會。' },
+] as const;
+type Echo = typeof ECHOES[number]['id'];
+export function knownEchoes(s: GameState) {
+  const unlocked: Record<Echo, boolean> = {
+    bell: has(s, 'P03') && !has(s,'paper-boat') || has(s, 'bridge-reward'),
+    boat: has(s, 'paper-boat') || has(s, 'SQ11'),
+    bread: has(s, 'H01'), train: has(s, 'C3-06'), wind: has(s, 'SQ05'), oath: has(s, 'C6-04'),
+  };
+  return ECHOES.filter(e => unlocked[e.id]);
+}
+const heavyMoves: Record<string, string> = {
+  railkeeper: '鳴笛衝撞 · 全隊受擊', 'echo-rook': '掠風 · 奪走 6 MP',
+  pagekeeper: '封頁 · 共鳴減半', 'oath-echo': '背誓 · 追擊低血量者', eclipse: '長夜 · 全隊受擊',
+};
 export const isHeavyRound = (round: number) => round % 3 === 0;
 export const shouldStopAutoAttack = (heroes: Hero[], enabled: boolean) => enabled && heroes.some(h => h.hp * 10 <= h.maxHp * 3);
 const guardian = (enemy: Enemy) => enemy.template === 'guardian';
@@ -90,25 +111,28 @@ export function enemyIntent(battle: Battle, enemy: Enemy): string {
     if (enemy.charging) return enemyThreat(battle, enemy) ? '本回合根鬚橫掃！破盾可打斷' : '蓄力：下回合橫掃全隊';
     return battle.round % 3 === 2 && battle.order.slice(battle.cursor).includes(enemy.id) ? '本回合蓄力，將露出根鬚接縫' : '根鬚收攏：留意下一次蓄力';
   }
-  if (!battle.order.slice(battle.cursor).includes(enemy.id)) return `第 ${Math.ceil((battle.round+1)/3)*3} 回合重擊`;
-  return isHeavyRound(battle.round) ? '本回合重擊！' : `第 ${Math.ceil(battle.round/3)*3} 回合重擊`;
+  const move = heavyMoves[enemy.template] ?? '重擊';
+  const next = battle.round + Number(!battle.order.slice(battle.cursor).includes(enemy.id));
+  return next === battle.round && isHeavyRound(next) ? `本回合${move}！` : `第 ${Math.ceil(next/3)*3} 回合${move}`;
 }
+export const guarded = (b: Battle, id: string) => b.guarding.includes(id) || (b.wardUntil ?? 0) >= b.round;
 export function combatStatuses(battle: Battle, id: string): string[] {
   const enemy = battle.enemies.find(e => e.id === id);
   if (enemy) return enemy.hp <= 0 ? [] : [...(enemy.broken ? [enemy.recovering ? '破盾：在敵人下次行動前，受到傷害增加' : '破盾：跳過下次行動、受到傷害增加'] : []), ...(enemy.armor > 0 ? [`碎甲：防禦降低，剩 ${enemy.armor} 次敵方行動`] : [])];
-  return [...(battle.guarding.includes(id) ? ['防禦：減少傷害，直到下次出手'] : []), ...(battle.cover === id ? ['護衛：承受同伴下一次攻擊'] : [])];
+  return [...((battle.wardUntil ?? 0) >= battle.round ? [`換班：全隊防禦至第 ${battle.wardUntil} 回合結束`] : battle.guarding.includes(id) ? ['防禦：減少傷害，直到下次出手'] : []), ...(battle.cover === id ? ['護衛：承受同伴下一次攻擊'] : [])];
 }
 export interface Enemy { id: string; template: string; name: string; hp: number; maxHp: number; atk: number; def: number; speed: number; weakness: Element; shield: number; maxShield: number; revealed: Element[]; charging: boolean; broken: boolean; recovering?: boolean; armor: number; phase: number; }
 export interface Battle {
-  encounter: Encounter; heroes: Hero[]; enemies: Enemy[]; inventory: Record<ItemId, number>;
+  echoes: Echo[]; echoUsed?: Echo; wardUntil?: number;
+  zone: ZoneId; encounter: Encounter; heroes: Hero[]; enemies: Enemy[]; inventory: Record<ItemId, number>;
   order: string[]; cursor: number; round: number; resonance: number; guarding: string[]; cover: string | null;
   status: 'active' | 'victory' | 'defeat' | 'escaped'; log: string[];
 }
-export type Action = { kind: 'attack' | 'guard' | 'skill' | 'item' | 'resonance' | 'escape'; id?: string; target?: string };
+export type Action = { kind: 'echo' | 'attack' | 'guard' | 'skill' | 'item' | 'resonance' | 'escape'; id?: string; target?: string };
 export interface BattleEvent { source?: string; enemyMove?: EnemyMove; effect?: CombatEffect; text: string; target?: string; amount?: number; type: 'damage' | 'heal' | 'info' | 'break' }
 export const currentActor = (b: Battle) => b.order[b.cursor];
 export function startBattle(state: GameState, encounter: Encounter): Battle {
-  const b: Battle = { encounter: structuredClone(encounter), heroes: structuredClone(state.party), inventory: { ...state.inventory }, enemies: encounter.enemies.map((key, i) => {
+  const b: Battle = { echoes: knownEchoes(state).map(e => e.id), zone: state.zone, encounter: structuredClone(encounter), heroes: structuredClone(state.party), inventory: { ...state.inventory }, enemies: encounter.enemies.map((key, i) => {
     const e = ENEMIES[key]; const maxShield = key === 'guardian' ? 3 : 2;
     return { id: `enemy-${i}`, template: key, name: e.name, hp: e.hp, maxHp: e.hp, atk: e.atk, def: e.def, speed: e.speed, weakness: e.weakness, shield: maxShield, maxShield, revealed: [], charging: false, broken: false, armor: 0, phase: 1 };
   }), order: [], cursor: 0, round: 1, resonance: 0, guarding: [], cover: null, status: 'active', log: ['星燈與你同在。'] };
@@ -120,16 +144,49 @@ export function turnOrder(b: Battle): string[] {
 export function damage(atk: number, def: number, power = 1, vulnerable = false): number { return Math.max(1, Math.round((atk * power - def * 0.65) * (vulnerable ? 1.6 : 1))); }
 function settle(b: Battle, events: BattleEvent[]): void {
   const boss = b.enemies.find(e => e.template === 'eclipse' && e.phase === 1 && e.hp <= 0);
-  if (boss) { boss.phase = 2; boss.name = '守鐘人的最後長夜'; boss.hp = boss.maxHp = 380; boss.atk = 26; boss.weakness = 'fire'; boss.shield = 2; boss.broken = false; events.push({ type: 'info', text: '長夜尚未結束——守鐘人進入第二階段，弱點轉為火焰，護盾已恢復！' }); }
+  if (boss) { boss.phase = 2; boss.name = '守鐘人的最後長夜'; boss.hp = boss.maxHp = 610; boss.atk = 47; boss.weakness = 'fire'; boss.shield = 2; boss.broken = false; events.push({ type: 'info', text: '長夜尚未結束——守鐘人進入第二階段，弱點轉為火焰，護盾已恢復！' }); }
   if (b.enemies.every(e => e.hp <= 0)) b.status = 'victory';
   else if (b.heroes.every(h => h.hp <= 0)) b.status = 'defeat';
 }
 function nextTurn(b: Battle): void { b.cursor++; if (b.cursor >= b.order.length) { b.round++; b.order = turnOrder(b); b.cursor = 0; } }
 function record(b: Battle, events: BattleEvent[]): void { b.log = [...b.log, ...events.map(e => e.text)].slice(-30); }
+function loseShield(e: Enemy, events: BattleEvent[]) {
+  if (--e.shield > 0) return;
+  e.broken = true;
+  events.push({ type: 'break', target: e.id, text: `${e.name}破盾！${e.charging ? '根鬚橫掃已打斷。' : '將失去下一次行動。'}` });
+}
 export function resolveAction(input: Battle, action: Action, level: number): { battle: Battle; events: BattleEvent[]; error?: string } {
   const b = structuredClone(input); const events: BattleEvent[] = []; const hero = b.heroes.find(h => h.id === currentActor(b));
   const fail = (error: string) => ({ battle: input, events: [], error });
   if (b.status !== 'active' || !hero || hero.hp <= 0) return fail('尚未輪到你行動。');
+  if (action.kind === 'echo') {
+    const echo = ECHOES.find(e => e.id === action.id);
+    if (!echo || !b.echoes.includes(echo.id) || b.echoUsed) return fail('本場無法再喚起回聲。');
+    const id = echo.id;
+    const living = b.heroes.filter(h => h.hp > 0);
+    if (id === 'train' && living.length === 2) return fail('同伴尚未倒下。');
+    if (id === 'boat' && living.every(h => h.hp === h.maxHp)) return fail('目前無人受傷。');
+    const standing = b.enemies.filter(e => e.hp && !e.broken);
+    if (id === 'bell' && !standing.length) return fail('敵人已破盾。');
+    b.echoUsed = id;
+    if (id === 'bell') for (const e of standing) loseShield(e, events);
+    if (id === 'wind') for (const e of b.enemies) if (e.hp) e.armor = 3;
+    if (id === 'oath') b.wardUntil = b.round + 1;
+    if (id === 'bread') {
+      for (const h of living) h.mp = Math.min(h.maxMp, h.mp + 10);
+      b.resonance = Math.min(100, b.resonance + 30);
+    }
+    if (id === 'boat' || id === 'train') {
+      for (const h of b.heroes.filter(h => id === 'boat' ? h.hp > 0 : !h.hp)) {
+        const amount = Math.min(h.maxHp - h.hp, Math.ceil(h.maxHp * (id === 'boat' ? .35 : .4)));
+        h.hp += amount;
+        events.push({ type:'heal', target:h.id, source:hero.id, amount, text:`${h.name}回復 ${amount} HP。` });
+      }
+    }
+    events.push({type:'info',text:echo.line});
+    record(b, events);
+    return { battle:b, events };
+  }
   const target = b.enemies.find(e => e.id === action.target && e.hp > 0) ?? b.enemies.find(e => e.hp > 0);
   const ally = b.heroes.find(h => h.id === action.target) ?? hero;
   let targets: Enemy[] = []; let power = 1; let element: Element | undefined; let armor = false;
@@ -158,14 +215,13 @@ export function resolveAction(input: Battle, action: Action, level: number): { b
   }
   for (const e of targets) {
     const amount = damage(hero.atk, e.armor > 0 ? e.def / 2 : e.def, power, e.broken);
-    e.hp = Math.max(0, e.hp - amount); if (armor) e.armor = 2;
+    e.hp = Math.max(0, e.hp - amount); if (armor) e.armor = Math.max(e.armor, 2);
     events.push({ type: 'damage', source: hero.id, effect: action.kind === 'resonance' ? 'resonance' : element, target: e.id, amount, text: `${e.name}受到 ${amount} 點傷害。` });
     if (element && (element === e.weakness || (guardian(e) && e.charging && element === 'slash')) && !e.broken && e.hp > 0) {
       if (guardian(e) && !e.revealed.includes(element)) {
         e.revealed.push(element); events.push({ type: 'info', text: `發現古橋守木的弱點：${element === 'slash' ? '斬擊（蓄力時）' : '火焰'}。` });
       }
-      e.shield--; b.resonance = Math.min(100, b.resonance + 8);
-      if (e.shield <= 0) { e.broken = true; events.push({ type: 'break', target: e.id, text: `${e.name}破盾！${e.charging ? '根鬚橫掃已打斷。' : '將失去下一次行動。'}` }); }
+      loseShield(e, events); b.resonance = Math.min(100, b.resonance + 8);
     }
   }
   if (action.kind !== 'resonance') b.resonance = Math.min(100, b.resonance + 14);
@@ -187,15 +243,15 @@ export function advanceEnemies(input: Battle): { battle: Battle; events: BattleE
         if (guardian(e)) e.recovering = true;
         else { e.broken = false; e.shield = e.maxShield; }
         events.push({ type: 'info', text: `${e.name}踉蹌著重整姿態，跳過行動。` });
-      } else if (guardian(e) && e.charging) {
-        e.charging = false; e.shield = e.maxShield;
+      } else if ((guardian(e) && e.charging) || (['railkeeper','eclipse'].includes(e.template) && isHeavyRound(b.round))) {
+        e.charging = false; if (guardian(e)) e.shield = e.maxShield;
         const living = b.heroes.filter(h => h.hp > 0);
         const protector = living.find(h => h.id === b.cover);
         for (const ally of living) {
           const target = protector && protector.hp > 0 && ally.id !== protector.id ? protector : ally;
-          const amount = Math.max(1, Math.round(damage(e.atk, target.def, 1.65) * (b.guarding.includes(target.id) ? 0.45 : 1)));
+          const amount = Math.max(1, Math.round(damage(e.atk, target.def, guardian(e) ? 1.65 : e.phase === 2 ? 1.9 : 1.35) * (guarded(b,target.id) ? 0.45 : 1)));
           target.hp = Math.max(0, target.hp - amount);
-          events.push({ type: 'damage', source: e.id, enemyMove: 'sweep', effect: 'slash', target: target.id, amount, text: `${e.name}以根鬚橫掃${target.name}，造成 ${amount} 點傷害。` });
+          events.push({ type: 'damage', source: e.id, enemyMove: 'sweep', effect: 'slash', target: target.id, amount, text: `${e.name}以${guardian(e) ? '根鬚橫掃' : e.template === 'railkeeper' ? '鳴笛衝撞' : '長夜'}攻擊${target.name}，造成 ${amount} 點傷害。` });
         }
         b.cover = null;
       } else if (guardian(e) && b.round % 3 === 2) {
@@ -204,10 +260,16 @@ export function advanceEnemies(input: Battle): { battle: Battle; events: BattleE
       }
       else {
         const living = b.heroes.filter(h => h.hp > 0); let target = living[(b.round + b.cursor) % living.length];
+        const strong = !guardian(e) && isHeavyRound(b.round);
+        if (strong && e.template === 'oath-echo') target = living.reduce((a,h) => h.hp / h.maxHp < a.hp / a.maxHp ? h : a);
         if (b.cover && target.id !== b.cover) { target = b.heroes.find(h => h.id === b.cover && h.hp > 0) ?? target; b.cover = null; }
-        const strong = !guardian(e) && isHeavyRound(b.round); const amount = Math.max(1, Math.round(damage(e.atk, target.def, strong ? 1.6 : 1) * (b.guarding.includes(target.id) ? 0.45 : 1)));
+        const amount = Math.max(1, Math.round(damage(e.atk, target.def, strong ? 1.6 : 1) * (guarded(b,target.id) ? 0.45 : 1)));
         target.hp = Math.max(0, target.hp - amount);
-        events.push({ type: 'damage', source: e.id, enemyMove: strong ? 'heavy' : 'strike', effect: ['wisp', 'moth'].includes(e.template) ? 'star' : 'slash', target: target.id, amount, text: `${e.name}${strong ? '蓄力重擊' : '攻擊'}${target.name}，造成 ${amount} 點傷害。` });
+        if (strong && !guarded(b,target.id)) {
+          if (e.template === 'echo-rook') target.mp = Math.max(0, target.mp - 6);
+          if (e.template === 'pagekeeper') b.resonance = Math.floor(b.resonance / 2);
+        }
+        events.push({ type: 'damage', source: e.id, enemyMove: strong ? 'heavy' : 'strike', effect: ['wisp', 'moth'].includes(e.template) ? 'star' : 'slash', target: target.id, amount, text: `${e.name}${strong ? (heavyMoves[e.template]?.split(' · ')[0] ?? '蓄力重擊') : '攻擊'}${target.name}，造成 ${amount} 點傷害。` });
       }
       if (e.armor > 0) e.armor--;
     }
@@ -321,4 +383,26 @@ export function loadGame(storage: StorageLike, slot: 'auto' | 'manual'): { state
 }
 export function closestObject(state: GameState, targetId?: string) {
   return objectsByDistance(state).find(({ object, distance }) => distance < 2.2 && (!targetId || object.id === targetId))?.object;
+}
+
+// Keep the search on the player's half-unit grid so the first step never snaps across a wall.
+export function approachRoute(start: Vec2, goal: Vec2, open: (x:number,z:number) => boolean) {
+  const cells = [{ ...start, via: -1 }];
+  const key = (x:number,z:number) => Math.round(x * 2) + 60 * Math.round(z * 2);
+  const seen = new Set([key(start.x, start.z)]);
+  for (let i = 0; i < cells.length; i++) {
+    const {x,z} = cells[i];
+    if (Math.hypot(goal.x - x, goal.z - z) <= 1.55) {
+      const path: Vec2[] = [];
+      for (let j = i; j > 0; j = cells[j].via) path.push(cells[j]);
+      return path.reverse();
+    }
+    for (const dx of [-.5, 0, .5]) for (const dz of [-.5, 0, .5]) {
+      const nx = x + dx, nz = z + dz;
+      if (Math.abs(nx) >= 14 || Math.abs(nz) >= 11 || seen.has(key(nx,nz)) || !open(nx,nz)) continue;
+      if (dx && dz && (!open(nx,z) || !open(x,nz))) continue;
+      seen.add(key(nx,nz));
+      cells.push({x:nx,z:nz,via:i});
+    }
+  }
 }

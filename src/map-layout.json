@@ -1,1 +1,483 @@
-{"version":1,"items":[]}
+{
+  "version": 1,
+  "items": [
+    {
+      "id": "sq09-b",
+      "zone": "village",
+      "kind": "story",
+      "label": "婆婆的茶桌",
+      "x": -2,
+      "z": 4.5
+    },
+    {
+      "id": "village-chest",
+      "zone": "village",
+      "kind": "chest",
+      "label": "旅人的補給",
+      "x": 3.5,
+      "z": -2.5
+    },
+    {
+      "id": "market-stall",
+      "zone": "village",
+      "kind": "feature",
+      "label": "商攤",
+      "x": 8,
+      "z": 5
+    },
+    {
+      "id": "merchant",
+      "zone": "village",
+      "kind": "npc",
+      "label": "行腳商人",
+      "x": 6,
+      "z": 4.5
+    },
+    {
+      "id": "L21",
+      "zone": "village",
+      "kind": "lore",
+      "label": "輪到我休息",
+      "x": 3.5,
+      "z": 4
+    },
+    {
+      "id": "village-neighbor",
+      "zone": "village",
+      "kind": "npc",
+      "label": "村中鄰居",
+      "x": 3.5,
+      "z": 7
+    },
+    {
+      "id": "sq09-a",
+      "zone": "village",
+      "kind": "story",
+      "label": "輪值的鄰居",
+      "x": 5,
+      "z": 6
+    },
+    {
+      "id": "village-tower",
+      "zone": "village",
+      "kind": "tower",
+      "label": "村中鐘塔",
+      "x": -5,
+      "z": -9.5
+    },
+    {
+      "id": "west-house",
+      "zone": "village",
+      "kind": "house",
+      "label": "西側民宅",
+      "x": -8.5,
+      "z": -3
+    },
+    {
+      "id": "village-tree-0",
+      "zone": "village",
+      "kind": "tree",
+      "label": "村樹 1",
+      "x": -10.5,
+      "z": -7.5
+    },
+    {
+      "id": "east-house",
+      "zone": "village",
+      "kind": "house",
+      "label": "東側民宅",
+      "x": 8,
+      "z": -2
+    },
+    {
+      "id": "village-bell",
+      "zone": "village",
+      "kind": "lore",
+      "label": "霧鐘村的約定",
+      "x": 2,
+      "z": -2
+    },
+    {
+      "id": "sq11-a",
+      "zone": "village",
+      "kind": "story",
+      "label": "米菈的紙船",
+      "x": -4.5,
+      "z": 9
+    },
+    {
+      "id": "child",
+      "zone": "village",
+      "kind": "npc",
+      "label": "米菈",
+      "x": -4,
+      "z": 7
+    },
+    {
+      "id": "southwest-house",
+      "zone": "village",
+      "kind": "house",
+      "label": "西南民宅",
+      "x": -9,
+      "z": 8.5
+    },
+    {
+      "id": "village-lamp",
+      "zone": "village",
+      "kind": "lamp",
+      "label": "星燈 · 休息與記錄",
+      "x": 3,
+      "z": -0.5
+    },
+    {
+      "scale": 0.8,
+      "id": "village-crystal",
+      "zone": "village",
+      "kind": "feature",
+      "label": "廣場晶石台",
+      "x": 0,
+      "z": 2
+    },
+    {
+      "id": "elder",
+      "zone": "village",
+      "kind": "npc",
+      "label": "守燈婆婆",
+      "x": -2.5,
+      "z": -2.5
+    },
+    {
+      "id": "forest-roots",
+      "zone": "forest",
+      "kind": "story",
+      "label": "根紋碑 · 林燈順序",
+      "x": -2.5,
+      "z": 8
+    },
+    {
+      "id": "forest-tree-13",
+      "zone": "forest",
+      "kind": "tree",
+      "label": "林木 14",
+      "x": -5.5,
+      "z": 11
+    },
+    {
+      "id": "mushroom-11--8",
+      "zone": "forest",
+      "kind": "feature",
+      "label": "發光巨菇",
+      "x": -5,
+      "z": -7
+    },
+    {
+      "id": "mushroom--11--7",
+      "zone": "forest",
+      "kind": "feature",
+      "label": "發光巨菇",
+      "x": 6.5,
+      "z": -7
+    },
+    {
+      "id": "crossing-4-6",
+      "zone": "waterway",
+      "kind": "bridge",
+      "label": "東渠橋 6",
+      "x": 4,
+      "z": 7
+    },
+    {
+      "id": "crossing--4-6",
+      "zone": "waterway",
+      "kind": "bridge",
+      "label": "西渠橋 6",
+      "x": -4,
+      "z": 7
+    },
+    {
+      "id": "H02",
+      "zone": "waterway",
+      "kind": "story",
+      "label": "談心 · 知道名字之後",
+      "x": -2,
+      "z": -1.5
+    },
+    {
+      "id": "canal-intake",
+      "zone": "waterway",
+      "kind": "story",
+      "label": "水道入口積水",
+      "x": -0.5,
+      "z": 7.5
+    },
+    {
+      "id": "valve-1",
+      "zone": "waterway",
+      "kind": "mechanism",
+      "label": "調整西側水閘",
+      "x": -7,
+      "z": -0.5
+    },
+    {
+      "id": "w2",
+      "zone": "waterway",
+      "kind": "enemy",
+      "label": "鏽甲守衛",
+      "x": -2,
+      "z": 1.5,
+      "enemies": [
+        "sentinel",
+        "wisp"
+      ]
+    },
+    {
+      "id": "waterway-lamp",
+      "zone": "waterway",
+      "kind": "lamp",
+      "label": "星燈 · 守望平台",
+      "x": -2.5,
+      "z": 4
+    },
+    {
+      "id": "map-4bff14744dc55380250dbc369f12eaf3",
+      "zone": "waterway",
+      "kind": "chest",
+      "label": "新寶箱",
+      "x": -6,
+      "z": -8.5
+    },
+    {
+      "id": "map-8a3bd1948efb5becf06bb5cd4d4492bb",
+      "zone": "waterway",
+      "kind": "chest",
+      "label": "新寶箱",
+      "x": 7.5,
+      "z": -8
+    },
+    {
+      "id": "map-14f46252e2971a25cf12968d2a2cfbaf",
+      "zone": "waterway",
+      "kind": "enemy",
+      "label": "新遭遇",
+      "x": 1,
+      "z": 0.5,
+      "enemies": [
+        "raven"
+      ]
+    },
+    {
+      "id": "crossing--4-0",
+      "zone": "waterway",
+      "kind": "bridge",
+      "label": "西渠橋 0",
+      "x": -4.29,
+      "z": 1.79
+    },
+    {
+      "id": "crossing-4-0",
+      "zone": "waterway",
+      "kind": "bridge",
+      "label": "東渠橋 0",
+      "x": 4.06,
+      "z": 1.82
+    },
+    {
+      "id": "water-gauge",
+      "zone": "waterway",
+      "kind": "story",
+      "label": "分流尺 · 水閘規程",
+      "x": 7.5,
+      "z": 9.5
+    },
+    {
+      "id": "L14",
+      "zone": "station",
+      "kind": "lore",
+      "label": "留給下一班",
+      "x": -8.5,
+      "z": -1
+    },
+    {
+      "id": "station-chief",
+      "zone": "station",
+      "kind": "npc",
+      "label": "驛務長桑榆",
+      "x": -3,
+      "z": 0
+    },
+    {
+      "id": "waiting-room",
+      "zone": "station",
+      "kind": "house",
+      "label": "灰港驛站候車室",
+      "x": -4,
+      "z": -6
+    },
+    {
+      "id": "map-c30db2a03a905daa3e30f707e3ae0064",
+      "zone": "station",
+      "kind": "house",
+      "label": "新建築",
+      "x": -9.5,
+      "z": -5
+    },
+    {
+      "id": "sq10-b",
+      "zone": "station",
+      "kind": "story",
+      "label": "公開旅人休息點",
+      "x": -4,
+      "z": -3
+    },
+    {
+      "id": "sq04-a",
+      "zone": "station",
+      "kind": "story",
+      "label": "月台失物桌",
+      "x": -9.5,
+      "z": 3.5
+    },
+    {
+      "angle": 270,
+      "id": "map-a6eb7518debedb06684e8e87389c88bf",
+      "zone": "station",
+      "kind": "house",
+      "label": "新建築",
+      "x": -13,
+      "z": 0
+    },
+    {
+      "angle": 270,
+      "id": "map-a05ab2850fc0919f4bf22170e2dbf4ca",
+      "zone": "station",
+      "kind": "house",
+      "label": "新建築",
+      "x": -13,
+      "z": 5
+    },
+    {
+      "id": "sq03-a",
+      "zone": "station",
+      "kind": "story",
+      "label": "退件室的密封信",
+      "x": 2.5,
+      "z": -1
+    },
+    {
+      "id": "L13",
+      "zone": "station",
+      "kind": "lore",
+      "label": "不是尋人啟事",
+      "x": 7,
+      "z": 3.5
+    },
+    {
+      "id": "map-5e7c60a59b7d141192e74de086054232",
+      "zone": "highland",
+      "kind": "tree",
+      "label": "新樹木",
+      "x": -5,
+      "z": -9.5
+    },
+    {
+      "id": "map-e438aa51ea89daf50aa802e9c61590c3",
+      "zone": "highland",
+      "kind": "tree",
+      "label": "新樹木",
+      "x": -7,
+      "z": -8.5
+    },
+    {
+      "id": "map-aef581daa9c690e9522c68014ed072bc",
+      "zone": "highland",
+      "kind": "tree",
+      "label": "新樹木",
+      "x": -8.5,
+      "z": -9.5
+    },
+    {
+      "id": "map-45f513db25d37f2981eb5890356b0622",
+      "zone": "highland",
+      "kind": "tree",
+      "label": "新樹木",
+      "x": -10,
+      "z": -8.5
+    },
+    {
+      "id": "t1",
+      "zone": "tower",
+      "kind": "enemy",
+      "label": "蝕影渡鴉",
+      "x": -0.5,
+      "z": 3.5,
+      "enemies": [
+        "raven",
+        "moth"
+      ]
+    },
+    {
+      "id": "sq12-a",
+      "zone": "tower",
+      "kind": "story",
+      "label": "未署名的舊巡燈表",
+      "x": 4,
+      "z": 4.5
+    },
+    {
+      "id": "tower-walk",
+      "zone": "tower",
+      "kind": "story",
+      "label": "星台前的最後一步",
+      "x": -3.5,
+      "z": -8
+    },
+    {
+      "id": "dial-3",
+      "zone": "tower",
+      "kind": "mechanism",
+      "label": "調整北星盤",
+      "x": -4,
+      "z": -4
+    },
+    {
+      "id": "dial-1",
+      "zone": "tower",
+      "kind": "mechanism",
+      "label": "調整西星盤",
+      "x": -12,
+      "z": 2
+    },
+    {
+      "id": "L24",
+      "zone": "tower",
+      "kind": "lore",
+      "label": "不用永遠亮著",
+      "x": 6,
+      "z": 4
+    },
+    {
+      "id": "tower-dawn",
+      "zone": "tower",
+      "kind": "lore",
+      "label": "第一任守燈人的話",
+      "x": 8,
+      "z": 4
+    },
+    {
+      "id": "dial-2",
+      "zone": "tower",
+      "kind": "mechanism",
+      "label": "調整東星盤",
+      "x": 12,
+      "z": 2
+    },
+    {
+      "id": "tower-stele",
+      "zone": "tower",
+      "kind": "story",
+      "label": "觀星碑 · 星盤刻度",
+      "x": -4.5,
+      "z": 7
+    }
+  ]
+}

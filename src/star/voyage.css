@@ -1,0 +1,385 @@
+.v3 .painting.companion {
+  background: url('../assets/companions.jpg') 0 0 / 201% 201%;
+}
+.v3 .painting.keel {
+  background-position: 100% 0;
+}
+.v3 .painting.ido {
+  background-position: 0 100%;
+}
+.v3 .painting.frey {
+  background-position: 100% 100%;
+}
+.v3 .company .painting {
+  float: right;
+  width: clamp(76px, 9cqw, 152px);
+  aspect-ratio: 1;
+  height: auto;
+  margin: 0 0 0.6em 0.65em;
+  border: 1px solid #dfbf8685;
+}
+.v3 .company .painting:not(.companion) {
+  background-size: 355% auto;
+}
+.route-title {
+  position: absolute;
+  top: max(var(--edge), env(safe-area-inset-top));
+  left: max(var(--edge), env(safe-area-inset-left));
+  border-left: 2px solid #e2b66a;
+  padding: 0.45em 3em 0.65em 1.3em;
+  text-shadow: 0 2px 4px #000;
+  background: linear-gradient(95deg, #051322ed 0%, #1025349c 74%, transparent);
+}
+.route-title h2 {
+  margin: 0.1em 0;
+}
+.route-title b {
+  font-size: 0.9em;
+  color: #ffe5b8;
+}
+.cut-in {
+  position: absolute;
+  right: 3%;
+  top: 5%;
+  width: min(34cqw, 65cqh);
+  aspect-ratio: 1;
+  pointer-events: none;
+  isolation: isolate;
+  mask-image: radial-gradient(ellipse at 50% 48%, black 40%, #000b 56%, transparent 72%);
+  animation: fade-pan 0.48s cubic-bezier(0.2, 0.7, 0.3, 1) both;
+}
+.cut-in .painting {
+  position: absolute;
+  inset: 0;
+}
+.cut-in .painting:not(.companion) {
+  background-size: 310% auto;
+}
+.cut-in::after {
+  content: '';
+  position: absolute;
+  inset: 6%;
+  border: 1px solid #ffdb8b9c;
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 6px #28160f42,
+    0 0 0 7px #ffda9566;
+}
+@keyframes fade-pan {
+  from {
+    transform: translateX(4%);
+    opacity: 0.1;
+  }
+  to {
+    transform: translateX(0);
+    opacity: 1;
+  }
+}
+.v3 .promise button small {
+  display: block;
+  float: none;
+}
+.v3 .words .promise {
+  justify-content: flex-start;
+}
+.v3 .battle-plan {
+  padding: 0.38em 0.8em;
+  border-left: 2px solid #d8b66d;
+  background: #0b182be5;
+}
+.v3 .device.engraving {
+  width: min(94%, 630px);
+  bottom: 50%;
+  transform: translate(-50%, 50%);
+  padding: 1em 1.6em;
+  max-height: 94%;
+  background: radial-gradient(circle at 50% 40%, #233e4cef, #0a1b2afa 70%), var(--night);
+}
+.v3 .engraving p {
+  line-height: 1.56;
+  font-size: 0.94em;
+}
+.v3 .engraving h2 {
+  margin: 0.08em 0;
+  color: #ffe1aa;
+}
+.v3 .engraving small {
+  letter-spacing: 0.16em;
+}
+.v3 .engraving .whisper {
+  color: #93e0d4;
+  min-height: 1.55em;
+}
+.weave {
+  --unit: min(calc(80cqw / var(--s)), calc(50cqh / var(--s)), 56px);
+  display: grid;
+  width: max-content;
+  grid-template-columns: repeat(var(--s), var(--unit));
+  margin: 0.7em auto;
+  outline: 1px solid #9f926c;
+  border: 4px solid #081622;
+  box-shadow: 0 1em 2em #020a1666;
+}
+.v3 .engraving .weave button,
+.weave .ice {
+  display: grid;
+  position: relative;
+  place-items: center;
+  width: var(--unit);
+  height: var(--unit);
+  font: 600 min(calc(var(--unit) * 0.52), 30px) / 1 system-ui;
+  padding: 0;
+  margin: 0;
+  background: #132237;
+  border: 1px solid #51707973;
+  min-width: 0;
+  min-height: 0;
+  border-radius: 0;
+  color: #7891a3;
+}
+.v3 .engraving .weave .on {
+  color: #ffdd98;
+  background: radial-gradient(ellipse, #ab833a55, #41301f88);
+  text-shadow: 0 0 9px #ffaf38;
+}
+.v3 .engraving .weave button:is(:hover, :focus-visible) {
+  box-shadow: inset 0 0 0 2px #fff1b2;
+}
+.v3 .engraving .beckon {
+  outline: 3px solid #ffe199 !important;
+  outline-offset: -4px;
+}
+.v3 .engraving .weave.k1 svg {
+  width: 100%;
+  height: 100%;
+  stroke-width: 5;
+  stroke: currentColor;
+  fill: currentColor;
+}
+.v3 .engraving .weave.k1 .on {
+  color: #74ede3;
+  background: #10474e;
+}
+.v3 .engraving .weave.k1 button:first-child::after {
+  position: absolute;
+  content: '';
+  width: 23%;
+  aspect-ratio: 1;
+  background: #ffe6ae;
+  border-radius: 50%;
+}
+.weave.k2 {
+  --unit: min(calc(72cqw / var(--s)), calc(43cqh / var(--s)), 50px);
+  grid-template-columns: 3.6em repeat(var(--s), var(--unit));
+}
+.weave.k2 span {
+  align-content: center;
+  padding: 3px;
+  color: #e5cc99;
+  line-height: 1.15;
+  font-size: 0.9em;
+}
+.weave.k2 .matched {
+  color: #62a596;
+}
+.v3 .engraving .weave.k3 button {
+  color: #97e9ff;
+}
+.v3 .engraving .weave.k3 .given {
+  color: #ffdf9c;
+  background: #223450;
+  opacity: 1;
+}
+.v3 .engraving .weave button.wrong {
+  color: #ff7669;
+  text-decoration: underline;
+}
+.weave.k4 i {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  font: normal 11px/1 system-ui;
+  color: #ebdfcd;
+}
+.weave .ice {
+  background: #2e576d;
+  color: #ffdc87;
+}
+.weave .wall {
+  background: #0f1a29;
+}
+.weave .home {
+  background: #886340;
+  color: #fff;
+}
+.v3 .engraving .slides button {
+  min-width: 2.9em;
+  padding: 0.22em;
+  font-size: 1.1em;
+}
+.v3 .engraving footer button {
+  min-width: 5em;
+  padding: 0.4em 0.6em;
+}
+@container game (width < 850px) {
+  .v3 .duel header .battle-plan {
+    position: absolute;
+    top: calc(100% + 3px);
+    left: 0;
+    white-space: nowrap;
+    font-size: 12px;
+  }
+  .v3 .duel:has(.battle-plan) .threats {
+    top: calc(var(--edge) + 4.5em);
+  }
+  .v3 .words .promise button {
+    flex: 1;
+    padding: 0.3em;
+  }
+  .v3 .words .promise button small {
+    font-size: 12px;
+    letter-spacing: 0;
+  }
+  .v3 .device.engraving {
+    padding: 1em 0.65em;
+  }
+  .v3 .engraving footer button {
+    min-width: 0;
+  }
+  .v3 .route-title {
+    padding: 0.35em 0.85em;
+  }
+}
+@container game (width < 600px) and (height > 540px) {
+  .cut-in {
+    top: 14%;
+    width: 56cqw;
+    right: 0;
+  }
+  .route-title {
+    font-size: 14px;
+  }
+  .v3 .words:has(.promise) .painting {
+    display: none;
+  }
+}
+@container game (height < 570px) and (width > 620px) {
+  .v3 .device.engraving {
+    width: min(94%, 850px);
+    padding: 1em 1.8em 1em 47%;
+    min-height: 82%;
+  }
+  .engraving .weave {
+    position: absolute;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    left: 26%;
+    margin: 0;
+    --unit: min(calc(36cqw / var(--s)), calc(65cqh / var(--s)), 48px);
+  }
+  .v3 .engraving p {
+    font-size: 14px;
+  }
+  .v3 .engraving .cross {
+    top: 0.1em;
+    right: 0.2em;
+  }
+  .v3 .engraving h2 {
+    font-size: 1.2em;
+  }
+  .v3 .words:has(.promise) {
+    padding: 8px 14px;
+  }
+  .v3 .words .promise button {
+    padding: 0.15em 0.4em;
+  }
+  .v3 .route-title {
+    font-size: 13px;
+  }
+  .v3 .words .promise button small {
+    font-size: 12px;
+  }
+}
+.reduced-motion .cut-in {
+  animation: none;
+}
+
+.v3 .speaker-seal {
+  display: grid;
+  place-items: center;
+  align-content: center;
+  color: #f8c578;
+  background: radial-gradient(ellipse, #ba88393a, transparent 70%);
+}
+.v3 .speaker-seal svg {
+  width: 54px;
+  height: 54px;
+  margin-bottom: 0.4em;
+}
+.v3 .speaker-seal small {
+  float: none;
+  letter-spacing: 0.15em;
+}
+.v3 .labels .distant {
+  border-color: #eeb95b;
+  background: #142535e8;
+}
+.v3 .labels .distant::before {
+  content: '➜';
+  display: inline-block;
+  margin-right: 0.32em;
+  transform: rotate(var(--turn));
+  color: #ffd585;
+}
+.v3 .labels .distant svg {
+  display: none;
+}
+.v3 .company .sun.painting {
+  background-position: 19% 0;
+}
+.v3 .company .moon.painting {
+  background-position: 80% 0;
+}
+@container game (width < 600px) {
+  .v3 .words .speaker-seal {
+    display: none;
+  }
+}
+
+.inquiry p {
+  text-align: left;
+  border-left: 2px solid #937655;
+  padding: 0.35em 1em;
+  background: #06132666;
+}
+.inquiry p b {
+  color: #e4c995;
+}
+.v3 .device.inquiry {
+  bottom: 50%;
+  transform: translate(-50%, 50%);
+  padding: 1.25em;
+}
+.v3 .device.inquiry h2 {
+  margin: 0.25em 0;
+}
+.inquiry [role='status'] {
+  color: #ffbd96;
+}
+.v3 .engraving .numbers {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+.v3 .engraving .numbers button {
+  min-width: 30px;
+  margin: 2px;
+  padding: 0.25em 0.5em;
+}
+@container game (width < 400px) {
+  .v3 .engraving .numbers button {
+    min-width: 26px;
+    padding: 0.35em 0.28em;
+    margin: 1px;
+  }
+}

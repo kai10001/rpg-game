@@ -1,3 +1,7 @@
+import { houseStyle } from './map-layout';
+import { artwork, storyActors } from './prop-art';
+import { propModel } from './prop-model';
+import { decorate, facades, type Facade } from './scenery';
 import { sceneLandmarks, landmarks, layoutItem, place, type MapItem } from './map-layout';
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
@@ -7,7 +11,7 @@ import { BokehPass } from 'three/addons/postprocessing/BokehPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ALL_ZONES as ZONES, type CombatEffect, type GameState, type Interactable, type ZoneId, type Vec2 } from './data';
-import { type Battle, areaObjects, isCollected } from './game';
+import { type Battle, areaObjects, guarded, isCollected } from './game';
 import { mediumDestination } from './medium';
 import { DIAL_ALIGNMENT, VALVES, skyAligned, valveLevel } from './puzzles';
 import type { StoryShot, StoryTone } from './story-direction';
@@ -61,6 +65,9 @@ export class World {
   private readonly storyGhost = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthWrite: false }));
   private readonly starColumn = new THREE.Mesh(new THREE.CylinderGeometry(0.27, 0.78, 5.4, 12, 1, true),
     new THREE.MeshBasicMaterial({ color: 0xffdf9a, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
+  private readonly arena = new THREE.TextureLoader().load(new URL('./assets/arenas.jpg', import.meta.url).href);
+  private readonly lanternLight = new THREE.PointLight(0xffa13e, 13, 6);
+  private readonly halo = new THREE.CanvasTexture(document.createElement('canvas'));
   private viewport = new THREE.Vector2();
   private deviceRatio = 0;
   private hiddenBlockers = 0;
@@ -80,7 +87,16 @@ export class World {
     this.sun = new THREE.DirectionalLight(0xffdbb0, 2.7); this.sun.position.set(-18, 28, -12); this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(2048, 2048); Object.assign(this.sun.shadow.camera, { left: -24, right: 24, top: 24, bottom: -24, near: 1, far: 80 }); this.sun.shadow.bias = -0.001; this.sun.shadow.normalBias = 0.06; this.scene.add(this.sun);
     const rim = new THREE.DirectionalLight(0x86b5dd, 1.2); rim.position.set(15, 12, 15); this.scene.add(rim);
-    this.scene.add(this.root, this.actorRoot);
+    this.arena.colorSpace = THREE.SRGBColorSpace;
+    this.arena.generateMipmaps = false;
+    this.arena.minFilter = THREE.LinearFilter;
+    const disc = this.halo.image as HTMLCanvasElement;
+    disc.width = disc.height = 128;
+    const ctx = disc.getContext('2d')!;
+    const glow = ctx.createRadialGradient(64,64,0,64,64,64);
+    for (const [r, a] of [[0,1],[.16,.45],[.43,.11],[1,0]]) glow.addColorStop(r, `rgba(255,255,255,${a})`);
+    ctx.fillStyle = glow; ctx.fillRect(0,0,128,128);
+    this.scene.add(this.root, this.actorRoot, this.lanternLight);
     this.storyGhost.scale.set(1.65, 2.06, 1);
     for (const ring of this.storyRings) ring.rotation.x = -Math.PI / 2;
     this.storyFx.visible = false;
@@ -92,7 +108,7 @@ export class World {
     this.resize(true);
   }
   private material(color: THREE.ColorRepresentation, emissive = false) {
-    const key = `${color}:${emissive}`; let m = this.materials.get(key);
+    const key = `${color instanceof THREE.Color ? color.getHex() : color}:${emissive}`; let m = this.materials.get(key);
     if (!this.noise) {
       const tile = document.createElement('canvas'); tile.width = tile.height = 32;
       const ctx = tile.getContext('2d')!; const random = seeded(101);
@@ -116,8 +132,16 @@ export class World {
   private sprite(kind: string, x: number, z: number, id: string, scale = 1) {
     const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.texture(kind), depthWrite: false, alphaTest: 0.1 }));
     s.scale.set(1.5 * scale, 1.875 * scale, 1); s.position.set(x, 0.98 * scale, z); this.actorRoot.add(s); this.sprites.set(id, s);
-    const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.38 * scale, 12), new THREE.MeshBasicMaterial({ color: 0x132f32, transparent: true, opacity: 0.35, depthWrite: false })); shadow.rotation.x = -Math.PI / 2; shadow.position.set(x, 0.055, z); this.actorRoot.add(shadow); s.userData.shadow = shadow; s.userData.kind = kind; s.userData.restPosition = s.position.clone(); s.userData.restScale = s.scale.clone();
+    const shadow = new THREE.Mesh(new THREE.PlaneGeometry(2.35 * scale, 2.35 * scale), new THREE.MeshBasicMaterial({ map: this.halo, color: 0x030613, transparent: true, opacity: .96, depthWrite: false })); shadow.rotation.x = -Math.PI / 2; shadow.position.set(x, 0.15, z); this.actorRoot.add(shadow); s.userData.shadow = shadow; s.userData.kind = kind; s.userData.restPosition = s.position.clone(); s.userData.restScale = s.scale.clone();
     return s;
+  }
+  private glow(parent: THREE.Object3D, x: number, y: number, z: number, color: number, size: number) {
+    const halo = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: this.halo, color, blending: THREE.AdditiveBlending, depthWrite: false, fog: false,
+    }));
+    halo.raycast = () => {};
+    halo.position.set(x,y,z); halo.scale.setScalar(size);
+    parent.add(halo);
   }
   private lamp(x: number, z: number, id: string, blue = false) {
     const g = new THREE.Group(); g.position.set(x, 0, z); this.root.add(g); this.lamps.set(id, g);
@@ -132,7 +156,8 @@ export class World {
     const roof = new THREE.Mesh(new THREE.ConeGeometry(0.47, 0.31, 4), this.material(lantern.ink));
     roof.rotation.y = Math.PI / 4; roof.position.y = 2.55; g.add(roof);
     this.cylinder(0, 2.77, 0, 0.08, 0.17, lantern.brass, 6, g);
-    const light = new THREE.PointLight(flame, 7, 7, 2); light.position.y = 1.96; g.add(light);
+    this.glow(g, 0, 2.04, 0, blue ? 0x55eaff : 0xff861b, 4);
+    const light = new THREE.PointLight(blue ? 0x77efff : 0xff993c, 22, 7, 2); light.position.y = 1.96; g.add(light);
     if (blue) this.inlay(g, 0, 0.018, 0, 0.75, lantern.brass);
   }
   private inlay(parent: THREE.Object3D, x: number, y: number, z: number, radius: number, color: number) {
@@ -153,9 +178,10 @@ export class World {
     }
     this.obstacles.push({ x, z, w: 0.8 * size, d: 0.8 * size });
   }
-  private house(x: number, z: number, w: number, d: number, color: number, roofColor: number, label = '霧鐘村民宅') {
+  private house(x: number, z: number, w: number, d: number, color: number, roofColor: number, label:string, style?:Facade) {
     const h = 2.8; const g = new THREE.Group(); g.position.set(x, 0, z); this.root.add(g);
     g.userData.building = label;
+    if (style) roofColor=facades[style][1];
     this.box(0, 0.22, 0, w + 0.4, 0.4, d + 0.4, 0x69756d, g); this.box(0, h / 2 + 0.3, 0, w, h, d, color, g);
     for (const dx of [-w / 2 + 0.12, w / 2 - 0.12]) { this.box(dx, h / 2 + 0.35, d / 2 + 0.04, 0.17, h, 0.16, 0x655c4c, g); this.box(dx, h / 2 + 0.35, -d / 2, 0.17, h, 0.16, 0x655c4c, g); }
     this.box(0, h - 0.2, d / 2 + 0.04, w, 0.16, 0.12, 0x655c4c, g);
@@ -163,16 +189,32 @@ export class World {
     for (const dx of [-w * 0.3, w * 0.3]) {
       this.box(dx, 1.75, d / 2 + 0.06, 0.77, 0.95, 0.1, 0x4e5146, g); this.box(dx, 1.75, d / 2 + 0.13, 0.58, 0.75, 0.1, 0xffcb7b, g, true);
       this.box(dx, 1.75, d / 2 + 0.2, 0.05, 0.8, 0.06, 0x70644e, g); this.box(dx, 1.75, d / 2 + 0.2, 0.65, 0.05, 0.06, 0x70644e, g);
+      this.glow(g, dx, 1.75, d / 2 + .28, 0xff8526, 2.7);
       this.box(dx, 1.23, d / 2 + 0.3, 0.9, 0.14, 0.5, 0x73604b, g);
       for (let k = 0; k < 4; k++) this.box(dx - 0.3 + k * 0.2, 1.4, d / 2 + 0.33, 0.13, 0.18, 0.16, k % 2 ? 0xc999a5 : 0x749c71, g);
     }
     for (const side of [-1, 1]) {
       const roof = this.box(side * w * 0.25, h + 0.82, 0, w * 0.65, 0.2, d + 0.85, roofColor, g); roof.rotation.z = side * -0.51;
-      for (let j = 0; j < 5; j++) { const stripe = this.box(side * (0.1 + j * w / 10), h + 1.48 - j * w / 10 * 0.56, 0, 0.07, 0.05, d + 0.87, 0x9b7870, g); stripe.rotation.z = side * -0.51; }
+      for (let j = 0; j <= 6; j++) {
+        const x = j * w * .09;
+        this.box(side * x, h + .97 + (.25 * w - x) * .56, 0, w * .12, .09, d + .9,
+          j % 2 ? roofColor : new THREE.Color(roofColor).multiplyScalar(.75), g).rotation.z = side * -.39;
+      }
+      this.box(side * w * .25, h + .82, d / 2 + .46, w * .65, .19, .14, 0x4e3634, g).rotation.z = side * -.51;
+      for (const dz of [-.28, .28]) {
+        this.box(side * (w / 2 + .03), 1.6, d * dz, .13, 2.6, .15, 0x584240, g);
+      }
+      this.box(side * (w / 2 + .04), 2.55, 0, .13, .14, d, 0x584240, g);
+      this.box(side * (w / 2 + .06), 1.73, 0, .06, .73, .58, 0xffb357, g, true);
+      this.box(side * (w / 2 + .12), 1.73, 0, .06, .8, .055, 0x584240, g);
+      this.glow(g, side * (w / 2 + .15), 1.73, 0, 0xff8118, 2.6);
     }
+    this.box(0,h + 1.05 + w * .14,0,.21,.21,d + 1,0x4a3843,g);
+    this.box(0,h + .35,d / 2 + .09,.42,.42,.09,lantern.bright,g,true).rotation.z = Math.PI / 4;
     const face = new THREE.Shape(); face.moveTo(-w / 2, h + 0.1); face.lineTo(w / 2, h + 0.1); face.lineTo(0, h + 1.3); face.closePath();
     const attic = new THREE.Mesh(new THREE.ExtrudeGeometry(face, { depth: d, bevelEnabled: false }), this.material(color)); attic.position.z = -d / 2; attic.castShadow = true; g.add(attic);
-    this.box(w * 0.3, h + 1.65, -d * 0.25, 0.5, 1.4, 0.5, 0x81867c, g);
+    if (style) decorate(style,w,d,h,(x,y,z,a,b,c,color,lit,roll=0)=>this.box(x,y,z,a,b,c,color,g,lit).rotation.z=roll);
+    else this.box(w * 0.3, h + 1.65, -d * 0.25, 0.5, 1.4, 0.5, 0x81867c, g);
     this.obstacles.push({ x, z, w: w + 0.4, d: d + 0.4 });
   }
   private bridge(x: number, z: number, w = 5, d = 2.4) {
@@ -213,12 +255,13 @@ export class World {
   }
   build(state: GameState, keepCamera = false) {
     this.endInteraction();
+    this.root.visible = this.lanternLight.visible = true;
     this.disposeGroup(this.root); this.disposeGroup(this.actorRoot); this.sprites.clear(); this.effects.forEach(e => { e.sprite.material.map?.dispose(); e.sprite.material.dispose(); }); this.effects = []; this.combatFx = []; this.obstacles = []; this.mapRoads = [{x:0,z:0,w:2.8,d:22},{x:0,z:1.8,w:22,d:2.8}]; this.mapWater = []; this.water = []; this.lamps.clear(); this.objects = areaObjects(state); this.battle = false; this.beams = []; this.gate = undefined;
     const rng = seeded(ZONE_ORDER_INDEX[state.zone] * 77 + 50); const zone = state.zone;
     const art = areaArt[zone];
     this.scene.background = new THREE.Color(art.mist); this.scene.fog = new THREE.FogExp2(art.mist, 0.013);
     this.sky.color.set(art.sky);
-    this.sun.color.set(zone === 'corridor' || zone === 'tower' ? 0xdcd0fd : 0xffdbb0);
+    this.sun.color.set(zone === 'corridor' || zone === 'tower' ? 0xe1adff : 0x8aaeff);
     this.box(0, -0.75, 0, 32, 1.4, 26, lantern.ink);
     this.box(0, -0.92, 0, 32.03, 0.075, 26.03, 0x7b6355);
     this.box(0, -0.12, 0, 32.1, 0.25, 26.1, art.ground);
@@ -296,18 +339,25 @@ export class World {
       }
     }
     this.addGroundDetail(rng, zone);
+    this.horizon(zone);
     for (const o of this.objects) {
       const start = this.root.children.length;
-      if (o.kind === 'lore') { this.box(o.x, 0.45, o.z, 0.72, 0.9, 0.32, 0x939b87); this.box(o.x, 0.96, o.z, 0.82, 0.12, 0.42, 0xbbbd9e); for (let line = 0; line < 3; line++) this.box(o.x, 0.7 - line * 0.14, o.z + 0.17, 0.4 - line * 0.08, 0.025, 0.015, 0xd9ca98, this.root, true); }
+      if (o.kind === 'story' || o.kind === 'lore' || o.kind === 'herb' || o.kind === 'memory') {
+        const art = artwork(o.id,o.label) ?? 'board';
+        if (Object.hasOwn(storyActors,o.id)) this.sprite(storyActors[o.id],o.x,o.z,o.id);
+        else {
+          const group = new THREE.Group();
+          group.position.set(o.x, 0, o.z);
+          this.root.add(group);
+          propModel(art, o.label, (x,y,z,w,h,d,color,roll,tilt) => {
+            this.box(x,y,z,w,h,d,color,group).rotation.set(tilt,0,roll);
+          });
+        }
+      }
       if (o.kind === 'lamp') this.lamp(o.x, o.z, o.id, true);
       if (o.kind === 'npc') {
         const actor = layoutItem(o.id)?.actor ?? o.id;
         if (Object.hasOwn(NPC_ART,actor)) this.sprite(actor, o.x, o.z, o.id, actor === 'child' ? 0.85 : 1);
-      }
-      if (o.kind === 'story') {
-        const optional = o.id.startsWith('sq') || o.id.startsWith('H');
-        this.cylinder(o.x, 0.22, o.z, optional ? 0.27 : 0.56, 0.44, 0x69706e);
-        this.box(o.x, 0.51, o.z, optional ? 0.36 : 0.72, 0.12, optional ? 0.34 : 0.52, optional ? 0xb3d6cd : 0xe5c68e, this.root, true);
       }
       if (o.kind === 'mechanism') {
         if (o.id.startsWith('beacon')) {
@@ -317,10 +367,23 @@ export class World {
           rootSeal.position.y = 0.1;
           this.lamps.get(o.id)!.add(rootSeal);
         }
-        else { this.cylinder(o.x, 0.3, o.z, 0.7, 0.6, 0x929f92); const wheel = new THREE.Mesh(new THREE.TorusGeometry(0.6, 0.1, 6, 12), this.material(0xd8bb7e)); wheel.rotation.x = -Math.PI / 2; wheel.position.set(o.x, 0.8, o.z); this.root.add(wheel); const g = new THREE.Group(); g.position.set(o.x, 0, o.z); this.root.add(g); this.lamps.set(o.id, g); this.box(0, 0.8, 0, 0.9, 0.1, 0.12, 0xaec5be, g); }
+        else {
+          const dial = o.id.startsWith('dial');
+          this.cylinder(o.x, 0.3, o.z, dial ? 0.7 : 0.28, 0.6, dial ? 0x364766 : 0x57686a);
+          const wheel = new THREE.Mesh(new THREE.TorusGeometry(0.6, 0.1, 6, 12), this.material(dial ? 0xd8bb7e : 0xb3452a));
+          wheel.rotation.x = -Math.PI / 2; wheel.position.set(o.x, 0.8, o.z); this.root.add(wheel);
+          const g = new THREE.Group(); g.position.set(o.x, 0, o.z); this.root.add(g); this.lamps.set(o.id, g);
+          if (dial) {
+            this.box(0, .88, 0, .32, .32, .32, 0x85f6ff, g, true).rotation.z = Math.PI / 4;
+            for (let n=0;n<8;n++) this.box(.51*Math.sin(n*Math.PI/4), .86, .51*Math.cos(n*Math.PI/4), .08,.09,.08,0xffdb8b,g,true);
+            this.box(0,.86,-.38,.09,.09,.65,0x85f6ff,g,true);
+          } else {
+            for (let n=0;n<3;n++) this.box(0,.8,0,1.22,.1,.1,0xb3452a,g).rotation.y=n*Math.PI/3;
+            this.box(.57,.98,0,.14,.35,.14,0xf9bf57,g);
+          }
+        }
       }
       if (o.kind === 'chest') { const g = new THREE.Group(); g.position.set(o.x, 0, o.z); this.root.add(g); this.box(0, 0.35, 0, 0.85, 0.6, 0.65, 0x876344, g); this.box(0, 0.7, 0, 0.9, 0.18, 0.7, 0xb58f59, g); this.box(0, 0.5, 0.36, 0.15, 0.2, 0.03, 0xe2c182, g); this.lamps.set(o.id, g); }
-      if (o.kind === 'herb' || o.kind === 'memory') { const gem = new THREE.Mesh(new THREE.OctahedronGeometry(o.kind === 'herb' ? 0.18 : 0.3), this.material(o.kind === 'herb' ? 0xa8e0b1 : 0xb6e5ef, true)); gem.position.set(o.x, 0.5, o.z); this.root.add(gem); const g = new THREE.Group(); this.root.add(g); g.add(gem); this.lamps.set(o.id, g); }
       if (o.kind === 'exit' || o.kind === 'back') { const ring = new THREE.Mesh(new THREE.RingGeometry(0.7, 0.8, 32), new THREE.MeshBasicMaterial({ color: 0xf1d89c, transparent: true, opacity: 0.65, side: THREE.DoubleSide })); ring.rotation.x = -Math.PI / 2; ring.position.set(o.x, 0.12, o.z); this.root.add(ring); }
       const targets = this.root.children.slice(start);
       if (o.kind === 'clue' && this.lamps.has(o.id)) targets.push(this.lamps.get(o.id)!);
@@ -384,7 +447,7 @@ export class World {
       const w = base?.w ?? 4, d = base?.d ?? 3;
       if (kind === 'house' || kind === 'tree' || kind === 'tower') {
         this.transformScenery(prop,x,z,() => {
-          if (kind === 'house') this.house(x,z,w,d,base?.wall ?? 0xbba78d,base?.roof ?? 0x84564f,label);
+          if (kind === 'house') this.house(x,z,w,d,base?.wall ?? 0xbba78d,base?.roof ?? 0x84564f,label,houseStyle(prop));
           else if (kind === 'tree') this.tree(x,z,base?.treeSize ?? 1.1,rng,base?.pine);
           else this.tower(x,z,id === 'village-tower' ? 6 : 9,label);
         });
@@ -480,10 +543,29 @@ export class World {
       for (const sign of [-1, 1]) for (let z = -8; z <= 8; z += 2) this.box(sign * 9.5, 0.16, z, 0.6, 0.3, 1.45, 0x8d7ba4);
     }
   }
+  private horizon(zone: ZoneId) {
+    const random = seeded(334);
+    const forest = areaArt[zone].grass;
+    const count = forest ? 600 : 160;
+    const far = new THREE.InstancedMesh(forest ? new THREE.ConeGeometry(1, 1, 7) : new THREE.BoxGeometry(), this.material(0x667797), count);
+    const dummy = new THREE.Object3D();
+    for (let i = 0; i < count; i++) {
+      const a = random() * Math.PI * 2;
+      const radius = (1 + random() * .85) / Math.max(Math.abs(Math.cos(a)) / 17, Math.abs(Math.sin(a)) / 14);
+      const x = radius * Math.cos(a), z = radius * Math.sin(a);
+      const high = z < -13 || x < -16;
+      const h = 4 + random() * 11;
+      dummy.position.set(x, (high ? 1.5 : -3.8) - h / 2 + random() * (high ? 6 : 3), z);
+      dummy.scale.set(forest ? 2 : 4, h, forest ? 2 : 4);
+      dummy.updateMatrix(); far.setMatrixAt(i,dummy.matrix);
+      far.setColorAt(i,new THREE.Color(forest ? 0x478a96 : 0x9890bd).multiplyScalar(.25 + random() * .72));
+    }
+    this.root.add(far);
+  }
   private addGroundDetail(rng: () => number, zone: ZoneId) {
     const art = areaArt[zone];
-    const count = art.grass ? 840 : 240;
-    const geometry = art.grass ? new THREE.ConeGeometry(0.09, 0.26, 3) : new THREE.BoxGeometry(0.18, 0.025, 0.1);
+    const count = art.grass ? 2100 : 460;
+    const geometry = art.grass ? new THREE.ConeGeometry(.07, .22, 4) : new THREE.BoxGeometry(0.18, 0.025, 0.1);
     const mesh = new THREE.InstancedMesh(geometry, this.material(art.detail), count);
     const dummy = new THREE.Object3D();
     const dark = new THREE.Color(0xa4a4a4), light = new THREE.Color(0xffffff);
@@ -492,12 +574,14 @@ export class World {
     for (let i = 0; i < count * 2 && n < count; i++) {
       const x = (rng() - 0.5) * 31, z = (rng() - 0.5) * 25;
       if (Math.abs(x) < 1.8 || z > 0.5 && z < 3.6 || hiddenAreas.some(area => Math.abs(x - area.x) < area.w / 2 + 0.2 && Math.abs(z - area.z) < area.d / 2 + 0.2)) continue;
-      dummy.position.set(x, art.grass ? 0.11 : 0.02, z);
-      dummy.rotation.y = rng() * Math.PI * 2;
-      dummy.scale.setScalar(0.5 + rng() * 1.2);
+      dummy.position.set(x, art.grass ? .075 : .02, z);
+      dummy.rotation.set(art.grass ? rng() - .5 : 0, rng() * Math.PI * 2, 0);
+      const flower = art.grass && i % 7 === 0;
+      dummy.scale.setScalar(.5 + rng() * 1.25);
+      if (flower) { dummy.scale.set(1.6,.45,1.6); dummy.position.y = .16; }
       dummy.updateMatrix();
       mesh.setMatrixAt(n, dummy.matrix);
-      mesh.setColorAt(n++, i % 5 ? dark : light);
+      mesh.setColorAt(n++, flower ? new THREE.Color(i % 2 ? 4 : 1.2, 2, i % 2 ? 1 : 5) : i % 5 ? dark : light);
     }
     mesh.count = n; this.root.add(mesh);
   }
@@ -530,7 +614,7 @@ export class World {
       }
     }
     for (const [id, g] of this.lamps) {
-      if (id.startsWith('beacon')) g.children.forEach(child => { if (child instanceof THREE.PointLight) child.intensity = state.mechanisms[id] ? 6 : 0; if (child instanceof THREE.Mesh && (child.material as THREE.MeshStandardMaterial).emissiveIntensity > 1) child.visible = !!state.mechanisms[id]; });
+      if (id.startsWith('beacon')) g.children.forEach(child => { if (child instanceof THREE.PointLight) child.intensity = state.mechanisms[id] ? 22 : 0; if (child instanceof THREE.Sprite) child.visible = !!state.mechanisms[id]; if (child instanceof THREE.Mesh && (child.material as THREE.MeshStandardMaterial).emissiveIntensity > 1) child.visible = !!state.mechanisms[id]; });
       if (id.startsWith('dial')) g.rotation.y = (state.mechanisms[id] ?? 0) * Math.PI / 2;
       if (id.startsWith('valve')) g.rotation.y = valveLevel(state, id) * Math.PI / 2;
     }
@@ -598,9 +682,15 @@ export class World {
   get reducedBattleMotion() { return this.reduced || this.motionPreference.matches; }
   canWalk(x: number, z: number) { return Math.abs(x) < 14 && Math.abs(z) < 11 && !this.obstacles.some(o => Math.abs(x - o.x) < o.w / 2 + 0.25 && Math.abs(z - o.z) < o.d / 2 + 0.25); }
   showBattle(b: Battle) {
+    this.root.visible = this.lanternLight.visible = false;
+    this.arena.offset.y = ['forest','waterway','highland'].includes(b.zone) ? .501 : .001;
+    this.scene.background = this.arena;
+    this.scene.fog = null;
+    this.cameraFocus.set(0,0,0);
+    this.storyBlend = this.interactionAngle = this.interactionBlend = 0;
     this.battle = true; this.disposeGroup(this.actorRoot); this.sprites.clear(); this.combatFx = []; this.effects.forEach(e => e.sprite.material.map?.dispose()); this.effects = [];
-    this.sprite('lien', -3.5, 3.8, 'lien', 1.4); this.sprite('loren', -1, 5.5, 'loren', 1.4);
-    b.enemies.forEach((e, i) => this.sprite(e.template, 2.4 + i * 2, -0.5 - i * 1.7, e.id, e.template === 'eclipse' ? 3 : b.encounter.required ? 2.5 : 1.8));
+    this.sprite('lien', -3.7, 3.7, 'lien', 1.65); this.sprite('loren', -.65, 5.2, 'loren', 1.65);
+    b.enemies.forEach((e, i) => this.sprite(e.template, (b.enemies.length > 2 ? 2.25 : 3.4) + i * 1.45, .15 - i * 1.8, e.id, e.template === 'eclipse' ? 3 : b.encounter.required ? 2.5 : 1.8));
   }
   syncBattle(b: Battle) {
     for (const a of [...b.heroes, ...b.enemies]) {
@@ -614,7 +704,7 @@ export class World {
         if (a.hp <= 0 && this.reducedBattleMotion) s.material.opacity = 0.2;
       } else {
         s.material.opacity = a.hp > 0 ? 1 : 0.2;
-        s.userData.guarding = a.hp > 0 && b.guarding.includes(a.id);
+        s.userData.guarding = a.hp > 0 && guarded(b, a.id);
       }
     }
   }
@@ -714,7 +804,7 @@ export class World {
     const victim = this.sprites.get(id); if (!victim) return;
     const center = victim.position.clone().add(new THREE.Vector3(0,0.25,0));
     const attacker = source ? this.sprites.get(source) : undefined;
-    const visual = stagger ? 'shatter' : sweeping ? 'roots' : effect;
+    const visual = stagger ? 'shatter' : sweeping && attacker?.userData.kind === 'guardian' ? 'roots' : effect;
     const from = center.clone();
     if ((visual === 'slash' || visual === 'roots') && attacker && !this.reducedBattleMotion) {
       from.lerp(attacker.position, .24);
@@ -966,14 +1056,23 @@ export class World {
     const actor = shot?.actor ? this.sprites.get(shot.actor) : undefined;
     const speaker = shot?.speaker ? this.sprites.get(shot.speaker) : undefined;
     const landmark = actor?.position ?? shot?.landmark;
-    if (!this.battle && this.player) {
+    if (this.battle) {
+      // Crop each 2:1 backdrop around the fighters' feet on ultrawide displays.
+      this.arena.repeat.set(Math.min(1, aspect / 2), .498 * Math.min(1, 2 / aspect));
+      this.arena.offset.y = (this.arena.offset.y >= .5 ? .501 : .001) + (.498 - this.arena.repeat.y) * .4;
+      this.arena.offset.x = (1 - this.arena.repeat.x) * .5;
+    } else if (this.player) {
+      this.lanternLight.position.set(state.position.x + .55, 1.42, state.position.z + .6);
+      this.lanternLight.intensity = still ? 13 : 13 + 1.1 * Math.sin(t * 5) + .8 * Math.sin(t * 9);
       this.player.position.set(state.position.x, 0.98 + (!this.reduced && moving ? Math.sin(t * 14) * 0.035 : 0), state.position.z);
       if (moving) {
         this.direction = this.face(dx, dz);
       }
       const frame = moving && !this.reduced ? Math.floor(t * 8) % 4 : 0;
       this.player.material.map = this.texture(state.leaderId, frame, this.direction);
-      const desired = new THREE.Vector3(state.position.x + 0.8, 0.98, state.position.z + 0.9);
+      const desired = new THREE.Vector3(state.position.x + 1.35, .98, state.position.z - .25);
+      if (!this.canWalk(desired.x, desired.z)) desired.set(state.position.x - 1.35, .98, state.position.z + .25);
+      if (!this.canWalk(desired.x, desired.z)) desired.copy(this.player.position);
       if (shot && !still) {
         const right = this.camera.matrixWorld.elements;
         for (const side of [1, -1]) {
@@ -992,7 +1091,7 @@ export class World {
             this.face(toward.x - hero.position.x, toward.z - hero.position.z));
         }
       }
-      for (const s of [this.player, this.companion]) s.userData.shadow.position.set(s.position.x, 0.07, s.position.z);
+      for (const s of [this.player, this.companion]) s.userData.shadow.position.set(s.position.x, .15, s.position.z);
     }
     const reducedBattleMotion = this.reducedBattleMotion;
     const screenRight = new THREE.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 0);
@@ -1033,7 +1132,7 @@ export class World {
           }
         }
       }
-      if (this.battle) s.userData.shadow.position.set(s.position.x, 0.07, s.position.z);
+      if (this.battle) s.userData.shadow.position.set(s.position.x, .15, s.position.z);
       s.material.color.set(!reducedBattleMotion && s.userData.flashUntil > t ? 0xffa979 : 0xffffff);
     }
     let impactEmphasis = 0;
@@ -1066,8 +1165,8 @@ export class World {
     if (this.particles && !this.reduced) this.particles.rotation.y = Math.sin(t * 0.04) * 0.08;
     this.water.forEach(w => { (w.material as THREE.MeshStandardMaterial).opacity = 0.8 + Math.sin(t * 0.8) * 0.05; });
     const follow = THREE.MathUtils.smoothstep(aspect, 0.75, 1.55);
-    this.target.set(atBridge || this.battle ? 0 : mode === 'title' ? -3.5 * follow : state.position.x * (1 - 0.55 * follow), 0, atBridge ? -8.4 : this.battle ? 0 : mode === 'title' ? -1 : state.position.z * (1 - 0.65 * follow));
-    const baseHeight = atBridge ? Math.max(8.2, 4 / aspect) : this.battle ? Math.max(9.2, 8.5 / aspect) : mode === 'title' ? 13.6 : Math.max(11.8, 8 / aspect);
+    this.target.set(atBridge || this.battle ? 0 : state.position.x * (1 - .24 * follow), 0, atBridge ? -8.4 : this.battle ? -1.1 : state.position.z * (1 - .34 * follow));
+    const baseHeight = atBridge ? Math.max(8.2, 4 / aspect) : this.battle ? Math.max(7.3, 8.2 / aspect) : Math.max(8.55, 6.3 / aspect);
     if (shot) this.storyLight(state, { ...shot, landmark }, t, dt, !!still);
     const cinematic = shot && !still;
     if (cinematic) {
@@ -1091,7 +1190,7 @@ export class World {
     const storyViewHeight = THREE.MathUtils.lerp(baseHeight, this.storyHeight, this.storyBlend);
     const height = THREE.MathUtils.lerp(storyViewHeight, Math.max(4.5, 3.8 / aspect), this.interactionBlend)
       * (1 - .035 * impactEmphasis * follow * (1 - this.storyBlend));
-    const normalShift = Math.max(this.storyBlend * height * 0.24, this.battle ? height * 0.22 * (1 - follow) : 0);
+    const normalShift = Math.max(this.storyBlend * height * 0.24, this.battle ? height * 0.07 * (1 - follow) : 0);
     const shift = THREE.MathUtils.lerp(normalShift, height * 0.38, this.interactionBlend);
     this.camera.left = -height * aspect; this.camera.right = height * aspect;
     this.camera.top = height - shift; this.camera.bottom = -height - shift;

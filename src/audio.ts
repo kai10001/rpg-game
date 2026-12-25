@@ -4,6 +4,8 @@ import type { StorySound } from './story-direction';
 const scores = {
   journey: { melody: [0, 7, 12, 14, 7, 4, 2, -1, 0, 4, 7, 12, 9, 7, 4, -1, 2, 7, 14, 12, 7, 4, 2, -1, 0, 4, 7, 4, 2, 0, -1, -1], roots: [110, 82.407, 130.813, 97.999], beat: 430 },
   forest: { melody: [12, -1, 19, 16, 14, -1, 9, 7, 9, 14, -1, 16, 19, -1, 14, -1, 12, 16, 21, -1, 19, 16, 14, -1, 9, 12, 14, 7, 4, -1, 0, -1], roots: [110, 146.832, 130.813, 97.999], beat: 480 },
+  memory: { melody: [12,-1,7,3,2,-1,0,-1, 10,-1,7,5,3,-1,2,-1, 0,7,12,-1,15,14,12,-1, 10,7,5,3,2,-1,-1,-1], roots: [110,87.307,65.406,97.999], beat: 510 },
+  dawn: { melody: [3,7,10,15,14,-1,10,7, 5,8,12,15,17,-1,15,12, 10,-1,7,5,3,5,7,10, 15,-1,14,10,12,-1,-1,-1], roots: [65.406,87.307,97.999,110], beat: 390 },
   guardian: { melody: [0, 0, 3, -1, 7, 5, 3, 0, -2, -2, 0, 3, 5, -1, 3, 0, 0, 7, 12, 10, 7, 5, 3, -1, -2, 5, 10, 8, 7, 3, 2, -1], roots: [55, 49, 55, 65.406], beat: 260 },
 };
 type Score = keyof typeof scores;
@@ -41,7 +43,14 @@ export class AudioDirector {
     const guardian = this.score === 'guardian';
     const n = melody[this.step % melody.length];
     if (n !== -1) this.note((guardian ? 110 : 220) * 2 ** (n / 12), this.battle || guardian ? 0.38 : 1.8, guardian ? 'triangle' : 'sine', 0.22, this.music);
-    if (this.step % 8 === 0) { const root = roots[Math.floor(this.step / 8) % roots.length]; this.note(root, guardian ? 1.6 : 3.2, 'triangle', 0.14, this.music); this.note(root * 1.5, 2.5, 'sine', 0.08, this.music); }
+    const root = roots[Math.floor(this.step / 8) % roots.length];
+    if (this.step % 8 === 0) {
+      this.note(root, guardian ? 1.6 : 3.2, 'triangle', 0.14, this.music);
+      this.note(root * 1.5, 2.5, 'sine', 0.08, this.music);
+    }
+    const string = [2, 3, 4, 3, 6, 4, 3, 4][this.step % 8];
+    this.note(root * string, guardian ? .43 : 1.6, 'sine', guardian ? .17 : .09, this.music, guardian ? .13 : .06);
+    if (this.step % 4 === 0 && n !== -1 && !guardian) this.note(440 * 2 ** (n / 12), 2.8, 'sine', .045, this.music, .18);
     if ((this.battle || guardian) && this.step % 2 === 0) this.note(65, 0.15, 'triangle', 0.3, this.music);
     this.step++;
   }

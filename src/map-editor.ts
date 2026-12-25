@@ -1,13 +1,15 @@
+import { artwork, propImage, storyActors } from './prop-art';
+import { facadeOptions, facades, type Facade } from './scenery';
 import './map-editor.css';
 import { ALL_ZONES, ENEMIES, type ZoneId } from './data';
 import { MEDIUM_ROUTE } from './medium-content';
 import { NPC_ART } from './character-art';
 import { areaArt } from './art';
-import { addKinds, canTransform, catalog, defaultLayout, fixedEncounter, kinds, landmarks, loadLayout, original, parseLayout, removable, storageKey, terrainKinds, unreachable, zoneItems, type Kind, type Layout, type MapItem } from './map-layout';
+import { houseStyle, addKinds, canTransform, catalog, defaultLayout, fixedEncounter, kinds, landmarks, loadLayout, original, parseLayout, removable, storageKey, terrainKinds, unreachable, zoneItems, type Kind, type Layout, type MapItem } from './map-layout';
 
 document.title = '地圖編輯器 · 星燈紀行';
 document.body.innerHTML = `<main class="atlas">
-<header><a class="brand" href="./" aria-label="返回遊戲">✧</a><div><small>星燈紀行</small><h1>地圖編輯器</h1></div><span id="status" role="status"></span>
+<header><a class="brand" href="?legacy" aria-label="返回遊戲">✧</a><div><small>星燈紀行</small><h1>地圖編輯器</h1></div><span id="status" role="status"></span>
 <div class="files"><button id="import">匯入</button><input type="file" id="file" accept=".json,application/json" hidden><button id="export">匯出 JSON</button><button class="gold" id="save">儲存地圖</button></div></header>
 <div class="workspace"><aside class="library"><label class="caption" for="zone">探索區域</label><select id="zone"></select>
 <div class="section-title"><h2>物件清單</h2><span id="count"></span></div><input id="search" type="search" placeholder="搜尋名稱或 ID" aria-label="搜尋物件"><select id="layer" aria-label="篩選類型"></select><div id="list"></div>
@@ -64,12 +66,17 @@ function position(event: PointerEvent) {
   return new DOMPoint(event.clientX,event.clientY).matrixTransform(matrix.inverse());
 }
 function shape(p: MapItem) {
+  if (['story','lore','herb','memory'].includes(p.kind) && !Object.hasOwn(storyActors,p.id)) {
+    const icon=propImage(artwork(p.id,p.label) ?? 'board',p.label);
+    return `<image x="-.7" y="-.7" width="1.4" height="1.4" style="image-rendering:pixelated" href="${icon.toDataURL()}"/>`;
+  }
+  const style = houseStyle(p);
   const land = landmarks.find(l => l.id === p.id);
   const w = land?.w ?? 4, d = land?.d ?? 3;
   if (p.kind === 'river') return `<rect x="${-w/2}" y="${-d/2}" width="${w}" height="${d}" fill="url(#water)" stroke="#75aebb" stroke-width=".06"/>`;
   if (p.kind === 'bridge') return `<rect x="${-w/2}" y="${-d/2}" width="${w}" height="${d}" fill="url(#boards)" stroke="#d8bd8d" stroke-width=".12"/>`;
   if (p.kind === 'feature') return `<rect x="${-w/2}" y="${-d/2}" width="${w}" height="${d}" rx=".18" fill="#637672" stroke="#e2c99a" stroke-width=".09"/><path d="M-.3 0h.6M0-.3v.6" stroke="#ffdf9d" stroke-width=".08"/>`;
-  if (p.kind === 'house') return `<rect x="${-w/2}" y="${-d/2}" width="${w}" height="${d}" rx=".14" fill="#936b54" stroke="#d6b991" stroke-width=".1"/><path d="M${-w/2} ${-d/2}l.55 .55h${w-1.1}l.55 -.55M0 ${-d/2+.55}v${d-1.1}M${-w/2} ${d/2}l.55 -.55h${w-1.1}l.55 .55" fill="none" stroke="#efd4ab" stroke-width=".08"/>`;
+  if (p.kind === 'house') return `<rect x="${-w/2}" y="${-d/2}" width="${w}" height="${d}" rx=".14" fill="#${style ? facades[style][1].toString(16) : '936b54'}" stroke="#d6b991" stroke-width=".1"/><path d="M${-w/2} ${-d/2}l.55 .55h${w-1.1}l.55 -.55M0 ${-d/2+.55}v${d-1.1}M${-w/2} ${d/2}l.55 -.55h${w-1.1}l.55 .55" fill="none" stroke="#efd4ab" stroke-width=".08"/>`;
   if (p.kind === 'tree') return '<path d="M0 -1.2l.7 1h-.3l.6 .8H.27v.45h-.54V.6h-.73l.6-.8h-.3z" fill="#28654f" stroke="#a3bc83" stroke-width=".08"/>';
   if (p.kind === 'tower') return '<path d="M0 -1.8l1.6 1v1.6l-1.6 1-1.6-1V-.8z" fill="#697671" stroke="#d5c4a4" stroke-width=".12"/><path d="M0 -1.25L1.1 -.55v1.1L0 1.25-1.1 .55v-1.1z" fill="#475955" stroke="#afbaa2" stroke-width=".1"/>';
   return `<circle r=".55" fill="#152d32" stroke="${groupColor(p.kind)}" stroke-width=".1"/><text text-anchor="middle" dominant-baseline="central" font-size=".72" fill="${groupColor(p.kind)}">${glyph[p.kind]}</text>`;
@@ -109,7 +116,7 @@ function details() {
   const actor = !p.actor ? '' : `<label>人物外觀<select name="actor">${options(Object.entries(NPC_ART).map(([id,a])=>[id,a.name]))}</select></label>`;
   const squad = p.enemies?.map((_,i) => `<label>敵人 ${i+1}<select name="enemy" ${fixedEncounter(p.id) ? 'disabled' : ''}>${options(Object.entries(ENEMIES).map(([id,e]) => [id,e.name]))}</select></label>`).join('');
   el('details').innerHTML = `<div class="selected-icon" style="color:${groupColor(p.kind)}">${glyph[p.kind]}</div><strong>${kinds[p.kind]}</strong><code>${p.id}</code>
-  <form id="fields"><label>名稱<input name="label" required maxlength="80" value="${esc(p.label)}"></label><div class="coords"><label>X<input name="x" type="number" step=".01" min="-${x}" max="${x}" value="${p.x}" required></label><label>Z<input name="z" type="number" step=".01" min="-${z}" max="${z}" value="${p.z}" required></label></div>${transform}${actor}${dialogue}${squad ?? ''}</form>
+  <form id="fields"><label>名稱<input name="label" required maxlength="80" value="${esc(p.label)}"></label><div class="coords"><label>X<input name="x" type="number" step=".01" min="-${x}" max="${x}" value="${p.x}" required></label><label>Z<input name="z" type="number" step=".01" min="-${z}" max="${z}" value="${p.z}" required></label></div>${p.kind==='house'?`<label>建築樣式<select name="facade">${facadeOptions(p.facade)}</select></label>`:''}${transform}${actor}${dialogue}${squad ?? ''}</form>
   ${squad && !fixedEncounter(p.id) ? '<div class="buttons"><button id="more">增加敵人</button><button id="less">減少敵人</button></div>' : ''}
   <div class="buttons"><button id="copy" ${!addKinds.includes(p.kind) ? 'disabled' : ''}>複製</button><button id="delete" ${removable(p) ? '' : 'disabled title="此物件供劇情使用"'}>刪除</button></div>
   ${!removable(p) ? '<p>此物件與劇情相連，移動及改名會保留事件 ID。</p>' : ''}
@@ -126,7 +133,7 @@ function details() {
     if (!label) { status('請輸入物件名稱'); details(); return; }
     const text = p.text !== undefined ? field('text').value.trim() : undefined;
     if (text === '') {status('請輸入對話或告示內容');details();return;}
-    update({...p,label,text,...(canTransform(p.kind) ? {scale:Number(field('scale').value),angle:Number(field('angle').value)} : {}),actor:p.actor ? field('actor').value : undefined,x:Number(field('x').value),z:Number(field('z').value),...(p.enemies ? {enemies:enemyInputs.map(s => s.value)} : {})});
+    update({...p,label,text,facade:p.kind==='house' ? (field('facade').value || undefined) as Facade|undefined : undefined,...(canTransform(p.kind) ? {scale:Number(field('scale').value),angle:Number(field('angle').value)} : {}),actor:p.actor ? field('actor').value : undefined,x:Number(field('x').value),z:Number(field('z').value),...(p.enemies ? {enemies:enemyInputs.map(s => s.value)} : {})});
     blocked = new Set(unreachable(layout, zone));
     drawList();drawMap();controls();warn();
   };
@@ -159,7 +166,7 @@ function render() {
 function choose(id:string) {selected=id;render();}
 function add(kind:Kind, source?:MapItem) {
   const [mx,mz]=limits(kind);
-  const p:MapItem={kind,zone,scale:source?.scale,angle:source?.angle,id:'map-'+Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,'0')).join(''),label:source ? source.label.slice(0,75)+' 副本' : '新'+kinds[kind],
+  const p:MapItem={kind,zone,facade:source && houseStyle(source),scale:source?.scale,angle:source?.angle,id:'map-'+Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,'0')).join(''),label:source ? source.label.slice(0,75)+' 副本' : '新'+kinds[kind],
     x:constrain((source?.x ?? 0)+.5,mx),z:constrain((source?.z ?? 0)+.5,mz),...(kind==='npc' || kind==='story' ? {text:source?.text ?? '旅途平安。'} : {}),
     ...(kind==='npc' ? {actor:source?.actor ?? (source && Object.hasOwn(NPC_ART,source.id) ? source.id : 'elder')} : {}),
     ...(kind==='enemy'?{enemies:source?.enemies ?? ['slime']}:{})};

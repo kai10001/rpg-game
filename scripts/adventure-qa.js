@@ -4,7 +4,7 @@ async page => {
   const load=async mutate=>{
     await page.evaluate(mutate);await page.reload();await page.getByRole('button',{name:'繼續旅程',exact:true}).click();await page.locator('.save-slot').last().getByRole('button',{name:'讀取記錄'}).click();
   };
-  await page.setViewportSize({width:1280,height:720});await page.goto('http://localhost:5173');await page.getByRole('button',{name:'啟程 BEGIN YOUR JOURNEY'}).click();await page.keyboard.press('Escape');
+  await page.setViewportSize({width:1280,height:720});await page.goto('http://localhost:5173/?legacy');await page.getByRole('button',{name:'啟程 BEGIN YOUR JOURNEY'}).click();await page.keyboard.press('Escape');
   const before=await page.evaluate(()=>window.__starlight.getState().position);await page.keyboard.press('Tab');
   check(await page.evaluate(()=>window.__starlight.getState().leaderId==='loren'),'Tab switches leader');
   check(await page.evaluate(before=>JSON.stringify(window.__starlight.getState().position)===JSON.stringify(before),before),'Switch preserves world position');

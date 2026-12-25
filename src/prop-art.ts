@@ -1,0 +1,296 @@
+// Rows run top to bottom. Keep the silhouette readable against both stone and grass.
+const patterns = {
+  letter: 'iiiiiiiiii/ippppppppi/isppppppsi/ipsprrpspi/ippprrpppi/ippsppsspi/issssssssi/iiiiiiiiii',
+  paper: '..iiiii./.ippppsi/.ipswwpi/.ipppppi/.iwwwwpi/ipspppsi/ipwwwpsi/ipppppsi/iiiiiii.',
+  book: '....i..../ippippppi/ipsipwwpi/ipwipppsi/ipsipwwsi/ipwipppsi/ippipsssi/irrrirrrri/iiiiiiiii',
+  board:
+    '...ww..../iwwwwwwwi/ibpppppbi/ibwwwwwbi/ibppwwpbi/ibwppppbi/iwwwwwwwi/...bw..../...bw..../...ii....',
+  boat: '.....p...../....ps...../...ppsp..../..pppsps.../pppppsppppp/.spppsppss./..sssssss../.aaaccccaa.',
+  bell: '...gg.../..iggi../.igpygi./.igyggi./.igyggi./igyyyygi/gggggggg/...y..../...g....',
+  chime:
+    '....w..../.ggggggg./..s.s.s../.ac.s.ca./.cc.s.cc./..s.s.s../....s..../...rr..../...yr..../...r.....',
+  wick: '...y..../..ypy.../...w..../..gggg../.ippppi./.iswswi./.iwswsi./.issssi./..gggg..',
+  herb: '...p..p../..papapa./...cn.c../.m..n..m./.nmmnmmn./..nnmnn../...nnn...',
+  flower: '...rrr.../..rpyrr../..rryrp../...rrr.../....n..m./.mm.n.mn./.nnmnmn../...nnn...',
+  glove:
+    '..b..b..b..b../.bbbbbbbbbbbb./.bybbbwbybbbw./.bbybbwbbwbbw./bbbybbwbbbbybw/wbbbbwwwbbbbw./.wwwww..wwww../.ccccc..ccccc.',
+  pendant: 's.......s/.s.....s./..s...s../...sss.../...pap../..pacap../..scccs../...scs.../....s....',
+  lantern: '..iii../.i...i./.ggggg./iwbbbbwi/.wypyw./.wypyw./.wyyyw./.ggggg./.wwwww.',
+  tea: '.......gg.../......yppy../....iyppyygi/.....yyyyyi./.ppr..gggg../.ss...bbbb../bbbbbbbbbbbb/wwwwwwwwwwww/.bw......bw./.bw......bw.',
+  meal: '.....p..p.../....bbyybb../..mbyypyybb./.nnyyyrbyyb./.gggggggggg./.brpprpprpb./.bprrprrprb./..wwwwwwww..',
+  chair: '.wwwwww./.b.bb.b./.b.bb.b./.wwwwww./.b....b./bbbbbbbb/wwwwwwww/.w....w./.w....w.',
+  table:
+    '........p.../.bpppb.pppp./.bwwwb.ssss./.bpppb.pppp./bbbbbbbbbbbb/wwwwwwwwwwww/.bw......bw./.bwwwwwwwbw./.bw......bw./.bw......bw.',
+  sign: '....bw..../bbbbbbbbb./bpppppppbb/bwwwwwwwbb/bbbbbbbbb./....bw..../....bw..../....bw....',
+  ladder:
+    'n.......n/nwwwwwwwn/n.......n/mbbbbbbbm/n.......n/nwwwwwwwn/n.......n/mbbbbbbbm/n.......n/n.......n',
+  gauge: '..pp../..prr./..pw../..pww./..pw../..prr./..pw../.aacc./ccppca/..cc..',
+  water: '......a..../.aa...c..../cccaacccca./.caaccccaaa/..ccccccc..',
+  stone: '..ssss../.spaaas./.sccacs./.scaccs./.scccas./.sccacs./.sacccs./issssssi/iiiiiiii',
+  music: '....ggggg/..ggggggg/..g.....g/..g.....g/..g....gg/.gg...ggg/ggg....g./.g.......',
+  nest: '......p.../...ppapa../.b.asss.b./bwbwwbwbwb/.wbwbwbww./..bbbbbb..',
+  rack: 'bbbbbbbbbb/w.g..g..gw/w........w/w........w/w........w/wbbbbbbbbw/w........w',
+  fork: 's.....s/s.....s/s.....s/s.....s/.s...s./..sss../...i.../...b.../...b...',
+  mail: '..rrrrr../.ryyyrrr./.riiiiir./.rrrrrrr./.rpppprr./.rpssprr./.rrrrrrr./...ww..../...ww..../..iiii...',
+  organ:
+    '...g..g.../.g.p..p.g./.p.s..s.p./.s.sggs.s./.s.spps.s./.bbbbbbbb./.wggggggw./ppipippipp/ssssssssss/.wwwwwwww.',
+  fire: '......y.../....ryy.../..r.ryy.r./..ryypryr./.rryypyr../.ryyppyr../..rryrr.../ssbwwwbbss/.iiissiii.',
+  house:
+    '.....r...../....ryr..../...rbbrr.../..rbbbbrr../.rrppppprr./rrbbbbbbbrr/.bwwiiiwbb./.bwiiiiibb./.bwiiiiibb./.wwwwwwwww.',
+  door: '..sssss../.swwwwws./swbbbbbws/swbbwbbws/swbbwbbws/sibbbbbis/swbbgbbws/swbbgbbws/sibbbbbis/swbbwbbws/sssssssss',
+  wall: 'sssssiisss/sccaissacs/sccciasacs/scciaaccas/sciaccccas/sssisissss/iiiiiiiiii',
+  wheel: '...ggg.../.gg.c.gg./.g..c..g./g...a...g/gccayaccg/g...a...g/.g..c..g./.gg.c.gg./...ggg...',
+  pipe: 'sssss..../iaaas..../iiiass.../...aas.../...sai.../...saasss/...saaaai/...iiiiii',
+  ice: '...aap..../..appaa.../.apccca.../..aaappaa./.aaaccppa./aacccccaa./.ccccccc..',
+  lever: '......rr/.....rrr/.....s../....s.../...s..../..s...../ibbbbbbi/igigiggi/iiiiiiii',
+  tag: '..sss.../.s...s../..ssss../.swwwbs./.swbbbs./.swggbs./.swwwws./..ssss..',
+  horn: '......gg./.....gyg./....gyyg./..ggpyyg./.gyygyyg./gygg.gyg./......gg.',
+  rope: '..bbbb../.bwwwwb./bw....wb/bw....wb/bw....wb/.bwwwwb./..bbbw../....bww.',
+  ring: '...ggy.../.gg..yg../.g....gg./g......g./g......g./.g....gg./.gg..gg../..gggg...',
+  fish: '.......a../..ssss.as./.spippsss./aspppssssa/.scccasss./..ssss.as./.......a..',
+  shell: '..ss....pp./.spss..psps/pssss..spss/.spp..spps./..ss...ss..',
+  tub: '..wwwwww../.wiiiiiiw./bbbbbbbbbb/bwbwbwbwbw/.gggggggg./.wwwwwwww./..aaccca..',
+  cloth: 'wwwwwwwwww/.p.s.p.s../.pss.pps../.pss.pps../.pss.pps../.ss..ss...',
+  ticket: 'gggggggggg/gppppgpppg/.rrrpgprp./gpwwpgpppg/gggggggggg',
+  abacus: 'wwwwwwwww/w.g.g.g.w/w.b.g.b.w/wsssssssw/w.g.b.g.w/w.b.b.g.w/wwwwwwwww',
+  brush: '...bbb.../..bwwwb../bbbbbbbbb/wwwwwwwww/spspspsps/sssssssss',
+  pliers: 'm.....m/mm...mm/.mm.mm./..mgm../..mmm../.m...m./m.....m',
+  drum: '.gggggg./gppppppg/gssssssg/rgrrrrgr/rrgrrgrr/rrrggrrr/gggggggg',
+  yarn: '..rrrr../.rrpprr./rrpprrpr/rpprrppr/rprrpprr/.rrpprrrr/..rrrr..r',
+  flag: 'g......../wpppp..../wpsssppp./wpppppps./w...ssss./w......../w......../w........',
+  type: 'sssssss/siiiiis/sisssis/siisiss/sisssis/siiiiis/sssssss/iiiiiiii',
+  jar: '..bbb../..iii../.issii./issiiii/isiiiii/igggggi/iiiiiii/.iiiii.',
+  soup: '..s..s../.s..s.../..s..s../.bbbbbb./pyyrymyp/spppppps/.ssssss./..wwww..',
+  loaf: '..yyyyyyy../.yppyypyypb/yybyybyybyb/bybyybyybyw/.wwwwwwwww.',
+  tracks: '....ww./....ww./....w../.ww..../.ww..../..w....',
+  bucket: '..iii../.i...i./i.....i/ggggggg/bwbwbwb/bwbwbwb/ggggggg',
+  bed: '.......w/.....ppw/wrrrpppw/wrrrrrrw/wwwwwwww/w......w',
+  frame: 'gggggggg/gppppppg/gppbbppg/gppbbppg/gpccccpg/gccccccg/gggggggg',
+  field: '.m..m..m./.nm.nm.nm/.n..n..n./bwbwbwbwb/wwwwwwwww',
+  cup: 'pppppp../pyyyyppp/pyyyp..p/pyyypppp/.sss..../bbbbbbbb',
+  window: 'wwwwwww/wyywypw/wypwyyw/wwwwwww/wyywyyw/wppwyyw/wwwwwww',
+  chat: 'iiiiiiiii/ipppppppi/ipipipipi/ipppppppi/iiiippiii/...pi..../..pi.....',
+
+  bag: '..wwww../.wbbbbw./bbyyyybb/bbbyybbb/wbggggbw/wbbbbbbw/wwwwwwww',
+  star: '...a...../.a.a...p./..pap..../aaayaaa../..pap..a./...a...../...a..p..',
+  compass: '...ggg.../.ggiaigg./.giiarii./giirrriig/giiiyiiig/giisssiig/.giisiig./.ggisigg./...ggg...',
+  candles: '...y..../..ypy.../...r..../..ppp../..psp../..psp../.ggggg./...g.../.ggggg.',
+
+  stools: 'bbbbbbbbbb/wwwwwwwwww/.bw....bw./.bw....bw./.ii....ii.',
+  reed: '.....ss./.....gs./....sg../...s..../......../..sg..../.sg...../sg......',
+  fabric: '....s..../...ppp.../..ppssp../.pppsssp./..ssssp../.ppsspp../..sssp...',
+  string: 'gggggggg/g.s.s.sg/g.s.s.sg/g.s.s.sg/g.s.s.sg/g.s.s.sg/gggggggg',
+  split: '..gg.gg../.g.....g./g.......g/g.......g/.g.....g./..gg.gg..',
+  library: 'cccccccccc/cppppppppc/cpwwpwwppc/cpwwpppppc/cppppwwwpc/cccccccccc/...a..a.../......c...',
+  millHouse:
+    '.....w...../....wgw..../...wgggw.../..wgggggw../.wgggggggw./wbbbbbbbbbw/.bpppwwppb./.bpcpwwppb./.bpppwwppb./.wwwwwwwww.',
+  mud: '....b.../.b.bbbw./.wwbbwww/bbbwwbw./.wwwww..',
+  flute: '.....g.../...g.s.../.g.s.s..g/.s.s.s.g./.s.s.sg../.rrrrr.../rryryrr../.rrrrr.../...rr....',
+  trough: 'ii......ii/ss......ss/saaacaacas/sccccccccs/iiiiiiiiii/.i......i.',
+  harness: '.i.....i./.i.....i./..iiiii../...ggg.../..gyyyg../..gypyg../..ggggg../....g..../....r....',
+  doorframe:
+    'wwwwwwwww/wbbbbbwbw/wb.....bw/wb.....pw/wb.....bw/wb.....pw/wb.....pw/wb.....bw/wb.....pw/wb.....bw',
+  dog: '..s...s../..sssss../.sbbwbbs./.swyywws./..swwws../...sss...',
+
+  map: '..wwwwww../.ppaapppp./.pnnaaprp./.ppnpaapp./.pypppaap./.pppapnnp./..wwwwww..',
+};
+export type Art = keyof typeof patterns;
+const colors: Record<string, string> = {
+  i: '#261e32',
+  w: '#633039',
+  b: '#ba7040',
+  g: '#da8c2e',
+  y: '#ffcd53',
+  p: '#fff4d0',
+  s: '#a8b3c7',
+  r: '#ed484c',
+  a: '#86faff',
+  c: '#28869c',
+  m: '#94ec69',
+  n: '#288859',
+};
+export const storyActors: Record<string, string> = {
+  'sq09-a': 'village-neighbor',
+  'sq04-b': 'station-mother',
+  'sq07-a': 'archive-reader-1',
+  L18: 'archive-reader-2',
+};
+const named: Record<string, Art> = {
+  'village-bell': 'bell',
+  'forest-song': 'music',
+  'bridge-sign': 'sign',
+  'waterway-names': 'water',
+  'station-returns': 'book',
+  'highland-signal': 'fork',
+  'corridor-lantern': 'lantern',
+  'tower-oath': 'stone',
+  'tower-dawn': 'paper',
+  'tower-walk': 'tracks',
+  'sq03-b': 'mail',
+  'sq04-c': 'book',
+  'sq05-a': 'music',
+  'sq05-c': 'chime',
+  'sq10-b': 'stools',
+  L12: 'ticket',
+  L13: 'board',
+  L14: 'book',
+  L15: 'chime',
+  L16: 'fork',
+  L19: 'paper',
+  L21: 'chair',
+  L22: 'lantern',
+  L23: 'letter',
+  L24: 'candles',
+  bell: 'music',
+  flame: 'harness',
+  plaque: 'door',
+  riddle: 'book',
+  mural: 'wall',
+  seal: 'stone',
+  memory: 'star',
+  chalk: 'doorframe',
+  locket: 'dog',
+  sluice: 'trough',
+  kennel: 'house',
+  stamp: 'table',
+  shunt: 'lever',
+  whistle: 'horn',
+  flute: 'flute',
+  catalog: 'book',
+  ledger: 'library',
+  orrery: 'wheel',
+  box2: 'bag',
+  traceB1: 'mud',
+  traceB7: 'ticket',
+  traceB10: 'brush',
+  traceC10: 'fabric',
+  traceA13: 'horn',
+  traceA16: 'string',
+  traceB16: 'frame',
+  traceC16: 'bag',
+  traceA19: 'frame',
+  traceB19: 'type',
+  traceA25: 'rack',
+  traceC25: 'table',
+  traceA28: 'map',
+  traceB28: 'window',
+  traceC28: 'compass',
+  deduce1: 'house',
+  deduce4: 'soup',
+  deduce7: 'ticket',
+  deduce10: 'stools',
+  deduce13: 'bed',
+  deduce16: 'music',
+  deduce19: 'type',
+  deduce22: 'field',
+  deduce25: 'cup',
+  deduce28: 'compass',
+};
+const clues: Art[] = [
+  'fish',
+  'shell',
+  'tub',
+  'cloth',
+  'lantern',
+  'rope',
+  'ticket',
+  'tag',
+  'abacus',
+  'lever',
+  'brush',
+  'pliers',
+  'drum',
+  'harness',
+  'split',
+  'fabric',
+  'fork',
+  'flag',
+  'library',
+  'type',
+  'paper',
+  'yarn',
+  'jar',
+  'soup',
+  'lantern',
+  'loaf',
+  'board',
+  'glove',
+  'ticket',
+  'ring',
+];
+const motifs: [RegExp, Art][] = [
+  [/^談心/, 'chat'],
+  [/茶桌/, 'tea'],
+  [/桌/, 'table'],
+  [/午餐|便當/, 'meal'],
+  [/紙船/, 'boat'],
+  [/木牌/, 'sign'],
+  [/舊凳|長椅/, 'stools'],
+  [/椅/, 'chair'],
+  [/水尺|分流尺/, 'gauge'],
+  [/積水/, 'water'],
+  [/舊梯|繩梯/, 'ladder'],
+  [/手套/, 'glove'],
+  [/燈芯/, 'wick'],
+  [/花/, 'flower'],
+  [/草/, 'herb'],
+  [/墜飾/, 'pendant'],
+  [/記憶/, 'star'],
+  [/舊巢/, 'nest'],
+  [/工具架/, 'rack'],
+  [/碑|印紋石/, 'stone'],
+  [/風鈴/, 'chime'],
+  [/鈴|鐘/, 'bell'],
+  [/巡燈表/, 'board'],
+  [/燈/, 'lantern'],
+  [/郵筒/, 'mail'],
+  [/借還簿|巡夜簿|手札|名冊|交班簿|食譜/, 'book'],
+  [/表|告示/, 'board'],
+  [/信|家書/, 'letter'],
+  [/簧片/, 'reed'],
+  [/風琴/, 'organ'],
+  [/營火/, 'fire'],
+  [/織光盤/, 'wheel'],
+  [/觀星庭/, 'compass'],
+  [/流冰道/, 'ice'],
+  [/轉流管/, 'pipe'],
+  [/鞋印/, 'tracks'],
+  [/吊桶/, 'bucket'],
+  [/毛線/, 'yarn'],
+  [/畦/, 'field'],
+  [/紙|證詞|副本|單|條款/, 'paper'],
+  [/箱|行囊/, 'bag'],
+];
+export function artwork(id: string, name: string): Art | undefined {
+  if (/^see\d+$/.test(id)) return clues[Number(id.slice(3))];
+  if (Object.hasOwn(named, id)) return named[id];
+  return motifs.find(([re]) => re.test(name))?.[1];
+}
+const images = new Map<string, HTMLCanvasElement>();
+export function propImage(art: Art, name: string) {
+  const dye = name.includes('藍燈芯')
+    ? 'c'
+    : name.includes('紅燈芯')
+      ? 'r'
+      : name.includes('白燈芯')
+        ? 'p'
+        : 'w';
+  const key = art + dye;
+  const cached = images.get(key);
+  if (cached) return cached;
+  const rows = patterns[art].split('/');
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(...rows.map((r) => r.length)) + 2;
+  canvas.height = rows.length + 2;
+  const ctx = canvas.getContext('2d')!;
+  for (const outline of [true, false])
+    rows.forEach((row, y) =>
+      [...row].forEach((pixel, x) => {
+        if (pixel === '.') return;
+        ctx.fillStyle = colors[outline ? 'i' : pixel === 'w' ? dye : pixel];
+        ctx.fillRect(x + (outline ? 0 : 1), y + (outline ? 0 : 1), outline ? 3 : 1, outline ? 3 : 1);
+      }),
+    );
+  images.set(key, canvas);
+  return canvas;
+}

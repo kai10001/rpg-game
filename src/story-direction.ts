@@ -16,9 +16,33 @@ export type StoryShot = Cue & { landmark?: Vec2; speaker?: string; actor?: strin
 // Keys refer to the spoken page, so the player controls the timing of each reveal.
 const cues: Record<string, Record<number, Cue>> = {
   P00: {
-    0: { focus: 'landmark', wide: true, tone: 'night', sound: 'distant' },
-    2: { tone: 'night' },
+    0: { focus: 'landmark', wide: true, tone: 'night', effect:'wave', sound: 'distant' },
+    1: { focus: 'party', tone: 'night', sound: 'hush' },
+    2: { tone: 'night', gesture:'loren', sound: 'recall' },
     3: { focus: 'party', tone: 'warm' },
+  },
+  P01: {
+    0: { tone: 'warm', focus: 'speaker' },
+    4: { tone: 'shadow', sound: 'hush' },
+    5: { focus:'party', tone:'night' },
+  },
+  P03: {
+    0: { tone:'warm', sound:'reply' },
+    2: { tone:'memory', effect:'echo', sound:'recall' },
+    4: { tone:'night', sound:'hush' },
+    5: { tone:'warm', sound:'reply' },
+  },
+  'C3-01': {
+    0: { focus:'landmark', wide:true, tone:'memory', sound:'distant' },
+    3: { tone:'night', sound:'hush' },
+  },
+  'C5-05': {
+    0: { tone:'memory', effect:'echo', sound:'recall' },
+    4: { tone:'warm', sound:'reply' },
+  },
+  'C6-01': {
+    1: { tone:'night', sound:'hush' },
+    4: { tone:'warm', focus:'party', gesture:'lien', sound:'reply' },
   },
   'C1-05': {
     0: { focus: 'landmark', wide: true, tone: 'shadow', sound: 'distant' },
@@ -84,11 +108,12 @@ const cues: Record<string, Record<number, Cue>> = {
     0: { focus: 'party', tone: 'shadow', sound: 'hush' },
     1: { focus: 'party', tone: 'warm', gesture: 'loren' },
     2: { focus: 'landmark', tone: 'dawn', effect: 'dawn', gesture: 'lien', sound: 'sunrise' },
-    3: { focus: 'landmark', wide: true, tone: 'dawn', effect: 'dawn' },
-    4: { focus: 'party', wide: true, tone: 'dawn', effect: 'dawn' },
+    3: { focus: 'landmark', tone: 'dawn', effect: 'wave', sound:'reply' },
+    4: { focus: 'landmark', wide: true, tone: 'dawn', effect: 'dawn' },
+    5: { focus: 'party', wide: true, tone: 'dawn', effect: 'dawn' },
   },
   E06: {
-    4: { focus: 'landmark', wide: true, tone: 'dawn', effect: 'wave', sound: 'distant' },
+    6: { focus: 'landmark', wide: true, tone: 'dawn', effect: 'wave', sound: 'distant' },
   },
 };
 

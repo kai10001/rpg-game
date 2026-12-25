@@ -1,6 +1,6 @@
 async (page) => {
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
-  await page.setViewportSize({width:1440,height:900});await page.goto('http://localhost:4173');await page.waitForTimeout(1200);
+  await page.setViewportSize({width:1440,height:900});await page.goto('http://localhost:4173/?legacy');await page.waitForTimeout(1200);
   if(await page.evaluate(()=>typeof window.__starlight!=='undefined')) throw new Error('Development fixture leaked');
   if(await page.locator('.title-actions [data-action^="new"]').count()!==1) throw new Error('Expected a single campaign entry');
   await page.screenshot({path:'output/playwright/title-final.png'});

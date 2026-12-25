@@ -116,8 +116,8 @@ export const ENEMIES: Record<string, EnemyTemplate> = {
   sentinel: { name: '鏽甲守衛', hp: 85, atk: 15, def: 8, speed: 4, weakness: 'star', xp: 13, gold: 15, color: '#9da9b6', shape: 'knight' },
   raven: { name: '蝕影渡鴉', hp: 65, atk: 14, def: 4, speed: 12, weakness: 'slash', xp: 12, gold: 13, color: '#ac98c5', shape: 'raven' },
   guardian: { name: '古橋守木', hp: 230, atk: 16, def: 6, speed: 5, weakness: 'fire', xp: 30, gold: 35, color: '#d4c18b', shape: 'root' },
-  warden: { name: '遺忘的守潮者', hp: 320, atk: 20, def: 9, speed: 6, weakness: 'star', xp: 40, gold: 45, color: '#83c8d6', shape: 'knight' },
-  eclipse: { name: '無光的守鐘人', hp: 300, atk: 21, def: 10, speed: 7, weakness: 'star', xp: 50, gold: 80, color: '#d5a1d4', shape: 'knight' },
+  warden: { name: '遺忘的守潮者', hp: 395, atk: 26, def: 9, speed: 6, weakness: 'star', xp: 40, gold: 45, color: '#83c8d6', shape: 'knight' },
+  eclipse: { name: '無光的守鐘人', hp: 485, atk: 41, def: 10, speed: 7, weakness: 'star', xp: 50, gold: 80, color: '#d5a1d4', shape: 'knight' },
 };
 export const ITEMS: Record<ItemId, { name: string; description: string; price: number }> = {
   potion: { name: '月露藥', description: '恢復 60 點生命', price: 12 },

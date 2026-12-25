@@ -1,0 +1,46 @@
+async page => {
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  const press = key => page.keyboard.press(key);
+  const command = id => page.locator('[data-action="' + id + '"]');
+  const battle = () => page.evaluate(() => window.__starlight.getBattle());
+  await page.setViewportSize({width:1280,height:720});
+  await page.goto('http://localhost:5173/?legacy');
+  await command('new').click();
+  await press('Escape');
+  await command('approach:elder').click();
+  await page.waitForFunction(() => window.__starlight.getState().position.z < 6);
+  await press('j');
+  await press('Escape');
+  const position = () => page.evaluate(() => window.__starlight.getState().position.z);
+  const stopped = await position();
+  await page.waitForTimeout(500);
+  if (stopped !== await position()) throw new Error('Walk continued after opening journal');
+  await command('approach:elder').click();
+  await page.locator('.dialogue-heading').filter({hasText:'婆婆'}).waitFor();
+  await press('Escape');
+  await command('approach:child').click();
+  await page.locator('.dialogue-heading').filter({hasText:'米菈'}).waitFor();
+  for (let i=0; i<5; i++) await press('e');
+  await page.waitForFunction(() => document.activeElement?.dataset.action === 'dialogue:choice:0');
+  await press('ArrowRight');
+  await press('Enter');
+  await press('Escape');
+  if (!await page.evaluate(() => JSON.parse(localStorage.getItem('starlight:auto')).flags.includes('paper-boat'))) throw new Error('Boat not saved');
+  await page.evaluate(() => {
+    const game = window.__starlight;
+    game.fixture('forest',{ready:true});
+    game.encounter('forest-elite');
+    game.advanceDialogue();
+  });
+  await command('battle:echoes').click();
+  const before = await battle();
+  await command('echo:bell').click();
+  await command('act:attack').waitFor();
+  const after = await battle();
+  if (after.echoUsed !== 'bell' || before.cursor !== after.cursor || after.enemies[0].shield !== 2 || !await command('battle:echoes').isDisabled()) throw new Error('Unexpected echo state');
+  await command('act:attack').click();
+  await page.getByText(/預計 .*傷害/).first().waitFor();
+  if (errors.length) throw new Error(errors.join(';'));
+  return {approach:true, boat:true, echo:true, forecast:true};
+}

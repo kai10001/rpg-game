@@ -292,3 +292,28 @@
   .mode-explore .hud-tools .touch-interact { display: block; }
   .command, .skill-command, .target-command, .auto-policy button, .auto-attack { min-height: 44px; }
 }
+
+/* The glass panels leave the scene visible around the action. */
+#ui {
+  --panel-fill: linear-gradient(115deg,#071424f5,#112439eb 57%,#0c182ae6);
+  --panel-border: #e0ba7880;
+  --panel-shadow: 0 6px 20px #0005, inset 0 0 0 2px #08112566;
+}
+.quest-widget, .battle-log, .battle-hero, .hero-chip, .enemy-card {
+  border-width: 0 0 1px 2px;
+  background: linear-gradient(104deg,#081325fa 15%,#0b1a2ded 60%,#0d2034c7);
+}
+.quest-widget { border-bottom: 0; }
+.moon-phase { border-width: 0 0 1px; }
+.battle-shade { background: linear-gradient(0deg,#020916e8,transparent 36%, transparent 66%,#020917ca); }
+.echo-button { color: #ffdf9c; padding: 5px 10px; border-block: 1px solid #bb9858aa; background: linear-gradient(90deg,transparent,#b87c4033,transparent); font-size: 14px; }
+.echo-button .icon { width: 16px; height: 16px; }
+.echo-button:enabled:hover, .battle-commands button:focus-visible { background-color: #be8e4533; outline: 1px solid var(--gold); outline-offset: -1px; }
+.battle-commands .command { font-family: var(--serif); font-weight: 600; }
+.battle-commands .command small { font-family: 'Noto Sans TC', sans-serif; }
+@container game (min-width:1100px) and (min-height:660px) {
+  .battle-commands .command { font-size: 16px; min-height: 43px; }
+  .battle-log, .enemy-intent, .battle-hero .vital-row, .enemy-defense, .enemy-meta { font-size: 14px; }
+  .battle-hero { padding-block: 10px; }
+  .turn-label h3, .enemy-heading h3, .hero-name { font-size: 17px; }
+}

@@ -24,9 +24,9 @@ async page => {
       &&(!guide.width||(near(nav.right,guide.right)&&near(guide.bottom,party.bottom)&&party.right<guide.left));
   });
   for(const [width,height] of [[320,568],[390,844],[430,932],[768,1024],[900,550],[1024,768],[844,390],[1280,720],[1920,904],[2560,720]]){
-    await page.setViewportSize({width,height});await page.goto('http://localhost:5173');await page.waitForTimeout(350);
+    await page.setViewportSize({width,height});await page.goto('http://localhost:5173/?legacy');await page.waitForTimeout(350);
     check(await fillsViewport(),`Canvas and overlay fill the viewport ${width}×${height}`);
-    check(await fits(['.title-header','.title-content','.title-footer']),`Title fits ${width}×${height}`);
+    check(await fits(['.title-actions','.title-content','.title-footer']),`Title fits ${width}×${height}`);
     check(await page.locator('[data-action="fullscreen"]').count()===0,`Fullscreen removed ${width}×${height}`);
     await page.getByRole('button',{name:'啟程 BEGIN YOUR JOURNEY'}).click();await page.waitForTimeout(350);
     check(await fits(['.dialogue-panel','.dialogue-footer','.dialogue-next']),`Dialogue fits ${width}×${height}`);
@@ -164,7 +164,10 @@ async page => {
     const touchAfter=await page.evaluate(()=>window.__starlight.getState().position);
     check(Math.hypot(touchAfter.x-touchBefore.x,touchAfter.z-touchBefore.z)>0.5,'Touch coordinates hit the direction control at DPR 2');
     await page.evaluate(()=>window.__starlight.moveTo(-3,3.5));
-    await page.waitForTimeout(250);
+    await page.waitForFunction(() => {
+      const g = window.__starlight, p = g.screenPoint(-3,2,1);
+      return g.pick(p.x,p.y)?.id === 'elder';
+    });
     const target=await screenPoint(-3,2,1);
     await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[target]});
     await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
@@ -173,7 +176,7 @@ async page => {
     await page.keyboard.press('Escape');
     await page.evaluate(()=>window.__starlight.moveTo(0,6));
     await page.waitForTimeout(800);
-    const companion=await screenPoint(.8,6.9,.98);
+    const companion=await screenPoint(1.35,5.75,.98);
     await page.mouse.click(companion.x,companion.y);
     check(await page.evaluate(()=>window.__starlight.getState().leaderId==='loren'),'Clicking the companion sprite switches the leader after rotation');
     await cdp.send('Emulation.setDeviceMetricsOverride',{width:390,height:700,deviceScaleFactor:2,mobile:false});

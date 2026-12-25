@@ -1,6 +1,6 @@
 async page => {
   // Samples script time per frame and draw work in every zone. Compare runs before and after a rendering change.
-  const base = 'http://localhost:5173/';
+  const base = 'http://localhost:5173/?legacy';
   const errors = [], rows = [];
   page.on('pageerror', error => errors.push(error.message));
   const cdp = await page.context().newCDPSession(page);

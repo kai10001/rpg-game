@@ -1,5 +1,5 @@
 async page => {
-  const base = 'http://localhost:5173/';
+  const base = 'http://localhost:5173/?legacy';
   const checks = [], errors = [], warnings = [];
   page.on('pageerror', error => errors.push(error.message));
   page.on('console', message => { if (message.type() === 'warning') warnings.push(message.text()); });

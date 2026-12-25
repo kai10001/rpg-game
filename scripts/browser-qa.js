@@ -3,7 +3,7 @@ async (page) => {
   page.on('pageerror', error => report.consoleErrors.push(error.message));
   const check = (ok, message) => { if (!ok) throw new Error(message); report.checks.push(message); };
   await page.setViewportSize({ width: 1280, height: 720 });
-  await page.goto('http://localhost:5173');
+  await page.goto('http://localhost:5173/?legacy');
   await page.getByRole('button', { name: '啟程 BEGIN YOUR JOURNEY' }).click();
   await page.getByRole('button', { name: '略過對話' }).click();
   const before = await page.evaluate(() => window.__starlight.getState().position);

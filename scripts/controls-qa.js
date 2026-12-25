@@ -3,7 +3,7 @@ async page => {
   const check=(ok,message)=>{if(!ok)throw new Error(message);checks.push(message);};
   const ready=()=>page.waitForFunction(()=>!document.querySelector('.battle-thinking'));
   const auto=()=>page.locator('[data-action="auto-attack"]');
-  await page.setViewportSize({width:1280,height:720});await page.goto('http://localhost:5173');
+  await page.setViewportSize({width:1280,height:720});await page.goto('http://localhost:5173/?legacy');
   await page.getByRole('button',{name:'啟程 BEGIN YOUR JOURNEY'}).click();await page.keyboard.press('Escape');
   check(await page.evaluate(()=>window.__starlight.getMode()==='explore'&&window.__starlight.getState().flags.includes('intro')),'Esc skips full opening and finishes intro');
   await page.evaluate(()=>window.__starlight.interact('elder'));await page.keyboard.press('Escape');

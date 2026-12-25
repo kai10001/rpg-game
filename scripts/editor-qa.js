@@ -1,5 +1,5 @@
 async page => {
-  const base = 'http://localhost:5173/', key = 'starlight-map-layout-v1';
+  const base = 'http://localhost:5173/?legacy', key = 'starlight-map-layout-v1';
   const checks = [], errors = [];
   page.on('pageerror', error => errors.push(error.message));
   const check = (ok, label) => { if (!ok) throw new Error(label); checks.push(label); };
@@ -16,9 +16,9 @@ async page => {
   };
 
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto(base + '?editor');
+  await page.goto(base + '&editor');
   await page.evaluate(() => localStorage.clear());
-  await page.goto(base + '?editor');
+  await page.goto(base + '&editor');
   check(await page.locator('#list button').count() > 20 && await page.locator('#map [data-point]').count() > 20, 'The editor lists and draws the village');
   check(await page.locator('.blocked:not([hidden])').count() === 0, 'The built-in village has no reachability warnings');
 
@@ -130,7 +130,7 @@ async page => {
   await page.locator('#undo').click();
   check((await status()) === '已儲存', 'Undoing the last change clears the unsaved state');
   await page.evaluate(([key, value]) => localStorage.setItem(key, value), [key, JSON.stringify(saved)]);
-  await page.goto(base + '?editor');
+  await page.goto(base + '&editor');
   await page.screenshot({ path: 'output/playwright/editor-village.png' });
 
   // Save and playtest with separate progress

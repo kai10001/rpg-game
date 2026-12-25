@@ -1,3 +1,4 @@
+import { cover, icon, esc, button } from './cover';
 import { applyLayout, loadLayout, defaultLayout, layoutItem } from './map-layout';
 import './style.css';
 import './hud.css';
@@ -8,7 +9,7 @@ import { enemyAttackTiming } from './enemy-motion';
 import { dialogueArtKey, ECLIPSE_FORM, enemyArtKey, TRAVELER_ART } from './character-art';
 import { AudioDirector } from './audio';
 import { ALL_ZONES as ZONES, SKILLS, ITEMS, ENEMIES, ELEMENT_NAMES, LORE, BRIDGE_CLUES, type GameState, type Hero, type HeroId, type ItemId, type Interactable, type Encounter, type ZoneId } from './data';
-import { newGame, has, grantFlag, bridgeClueFlag, completeBridgeQuest, refreshStats, healParty, partyLevel, areaObjects, objective, getObjective, discoverNearby, shouldStopAutoAttack, enemyIntent, enemyThreat, revealedWeaknesses, combatStatuses, closestObject, explorationMarkers, applyItem, saveGame, loadGame, startBattle, currentActor, resolveAction, advanceEnemies, finishBattle, earnsVictoryRewards, type Battle, type Action, type BattleEvent } from './game';
+import { approachRoute, ECHOES, knownEchoes, newGame, has, grantFlag, bridgeClueFlag, completeBridgeQuest, refreshStats, healParty, partyLevel, areaObjects, objective, getObjective, discoverNearby, shouldStopAutoAttack, enemyIntent, enemyThreat, revealedWeaknesses, combatStatuses, closestObject, explorationMarkers, applyItem, saveGame, loadGame, startBattle, currentActor, resolveAction, advanceEnemies, finishBattle, earnsVictoryRewards, type Battle, type Action, type BattleEvent } from './game';
 import { EPILOGUE_ZONES, MEDIUM_CHAPTERS, MEDIUM_NOTES, MEDIUM_QUESTS, MEDIUM_TALKS, MEDIUM_TEXT, type StoryStep } from './medium-content';
 import { epilogueLines, finishMediumAction, finishQuestStop, finishMediumStep, mediumChapter, mediumDestination, mediumLines, mediumProgress, mediumSteps, nextQuestStop, unlockedRegions } from './medium';
 import { boardSaved, boardValues, checkPuzzleBoard, choosePuzzleValue, FIELD_CLUES, nextForestBeacon, PUZZLE_BOARDS, skyAligned, turnValve, VALVES, valveLevel, waterDrained, type PuzzleBoard } from './puzzles';
@@ -39,9 +40,9 @@ const storage = previewZone ? {
   setItem: (key:string,value:string) => { previewSaves.set(key,value); },
 } : { getItem: (key: string) => window.localStorage.getItem(key), setItem: (key: string, value: string) => window.localStorage.setItem(key, value) };
 let state = newGame(); let mode: Mode = 'title'; let previousMode: Mode = 'explore'; let tab: Tab = 'journal'; let battle: Battle | null = null;
-let battleStart: GameState | null = null; let battleMenu: 'main' | 'skills' | 'items' | 'target' = 'main'; let pendingAction: Action | null = null;
+let battleStart: GameState | null = null; let battleMenu: 'main' | 'skills' | 'items' | 'echoes' | 'target' = 'main'; let pendingAction: Action | null = null;
 let autoAttack = false; let nextAutoAttack = 0;
-type DialogueChoices = { labels: string[]; replies: string[][] };
+type DialogueChoices = { secondFlag: string; labels: string[]; replies: string[][] };
 type Direction = { scene?: string; artScene?: string; target?: { x: number; z: number; id?: string }; offset?: number; reaction?: boolean };
 let busy = false; let dialogue: { lines: string[][]; index: number; done?: () => void; atBridge: boolean; choices?: DialogueChoices; direction?: Direction; tone?: StoryTone } | null = null;
 let pendingInteraction: (() => void) | undefined;
@@ -58,6 +59,20 @@ joystick.style.setProperty('--joystick-radius', `${joystickRadius}px`);
 game.append(joystick);
 let touchMove: { id: number; x: number; y: number; dx: number; dz: number } | undefined;
 let ignoreCanvasClick = false;
+let pressedHit: ReturnType<World['pick']>;
+let approach: { path: GameState['position'][]; id: string } | undefined;
+
+function approachObject(id: string) {
+  if (mode !== 'explore' || pendingInteraction) return;
+  const object = areaObjects(state).find(o => o.id === id);
+  if (!object) return;
+  clearMovement();
+  if (closestObject(state,id)) { interact(object); return; }
+  const path = approachRoute(state.position, object, (x,z) => world.canWalk(x,z));
+  if (!path?.length) { toast('請從另一側靠近。'); return; }
+  approach = {path,id};
+  toastEl.classList.remove('visible');
+}
 
 function stopJoystick() {
   if (!touchMove) return;
@@ -67,38 +82,13 @@ function stopJoystick() {
   if (canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id);
 }
 function clearMovement() {
+  approach = undefined; pressedHit = undefined;
   keys.clear();
   if (touchMove) ignoreCanvasClick = true;
   stopJoystick();
 }
-const esc = (s: string | number) => String(s).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]!));
-const icon = (name: string, cls = '') => {
-  const paths: Record<string, string> = {
-    star: '<path d="m12 2 2.5 7.5L22 12l-7.5 2.5L12 22l-2.5-7.5L2 12l7.5-2.5Z"/>',
-    lantern: '<path d="M9 6V5a3 3 0 0 1 6 0v1M5 9l2-3h10l2 3M5 9h14l-2 12H7ZM5 21h14m-7-10v7m-3-3.5h6"/>',
-    moon: '<path d="M20.5 14.2A9 9 0 0 1 9.8 3.5a9 9 0 1 0 10.7 10.7Z"/>',
-    book: '<path d="M12 5c-3-2-6-2-10-1v15c4-1 7-1 10 1 3-2 6-2 10-1V4c-4-1-7-1-10 1Zm0 0v15"/>',
-    chat: '<path d="M4 4h16v12H10l-5 4v-4H4zM8 10h.1M12 10h.1M16 10h.1"/>',
-    bag: '<path d="M8 7V5a4 4 0 0 1 8 0v2M5 7h14l2 14H3Z"/><path d="M9 12h6m-3-3v6"/>',
-    people: '<circle cx="9" cy="7" r="3"/><path d="M3 21v-3a6 6 0 0 1 12 0v3M17 4a3 3 0 0 1 0 6m1 4a6 6 0 0 1 4 7"/>',
-    gear: '<path d="m9 3-1 3-3 1 1 3-2 2 2 2-1 3 3 1 1 3h6l1-3 3-1-1-3 2-2-2-2 1-3-3-1-1-3Z"/><circle cx="12" cy="12" r="3"/>',
-    pin: '<path d="M19 9c0 6-7 12-7 12S5 15 5 9a7 7 0 0 1 14 0Z"/><circle cx="12" cy="9" r="2"/>',
-    sword: '<path d="M5 19 19 5l1-3-3 1L3 17m1-5 8 8M2 22l4-4"/>',
-    shield: '<path d="M12 2c2.6 2 5.3 3 8 3v7c0 4.2-3.2 7.7-8 10-4.8-2.3-8-5.8-8-10V5c2.7 0 5.4-1 8-3Z"/>',
-    fire: '<path d="M13 2c.4 4-2.3 5-2.3 8.1-1.4-.8-2.1-1.8-2.3-3.1-3 2.6-4.4 5-4.4 7.7a8 8 0 0 0 16 0C20 10 16 8 13 2Z"/><path d="M12 13c2 1.6 3 2.9 3 4.5a3 3 0 0 1-6 0c0-1.3 1.2-3 3-4.5Z"/>',
-    map: '<path d="m3 5 6-2 6 2 6-2v16l-6 2-6-2-6 2V5Zm6-2v16m6-14v16"/>',
-    arrow: '<path d="M4 12h16m-6-6 6 6-6 6"/>',
-    save: '<path d="M4 3h13l4 4v14H3V3Zm3 0v6h9V3M7 21v-8h10v8"/>',
-    sun: '<circle cx="12" cy="12" r="4"/><path d="M12 1v3m0 16v3M1 12h3m16 0h3M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/>',
-    sound: '<path d="M11 4 6 8H2v8h4l5 4Zm4 4a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/>',
-    leaf: '<path d="M20 3C8 1 1 9 7 17s16-2 13-14ZM5 21 16 9"/>',
-    close: '<path d="m5 5 14 14M5 19 19 5"/>',
-  };
-  return `<svg class="icon ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[name] ?? paths.star}</svg>`;
-};
 const portraits: Record<string, string> = {};
 const portrait = (kind: string, cls = '') => `<img class="portrait ${cls}" src="${portraits[kind] ?? portraits.lien}" alt=""/>`;
-const button = (label: string, action: string, cls = '', disabled = false) => `<button class="${cls}" data-action="${action}" ${disabled ? 'disabled' : ''}>${label}</button>`;
 const gauge = (value: number, max: number, kind: string) =>
   `<span class="bar ${kind}" aria-hidden="true"><i style="width:${max > 0 ? value / max * 100 : 0}%"></i></span>`;
 function vitals(hero: Hero) {
@@ -120,9 +110,13 @@ function setMode(next: Mode) {
     game.removeAttribute('aria-busy');
     world.endInteraction();
   }
+  if (next !== 'explore') toastEl.classList.remove('visible');
   mode = next; clearMovement();
   const inForest = state.zone === 'forest' && next !== 'title' && !(next === 'pause' && previousMode === 'title');
-  audio.setScore(dialogue?.atBridge || battle?.encounter.id === 'forest-elite' ? 'guardian' : inForest ? 'forest' : 'journey', next === 'battle');
+  const score = dialogue?.atBridge || next === 'battle' ? 'guardian'
+    : next === 'ending' || has(state, 'ending') ? 'dawn'
+    : inForest ? 'forest' : ['waterway','archive','tower','corridor'].includes(state.zone) ? 'memory' : 'journey';
+  audio.setScore(score, next === 'battle');
   render();
 }
 function showArea() {
@@ -171,7 +165,14 @@ function nextLine(skip = false, choice = 0) {
   }
   else if (!skip && dialogue.choices) {
     const reply = dialogue.choices.replies[choice];
-    if (reply) talk([reply], dialogue.done, false, undefined, { ...dialogue.direction, reaction: true });
+    if (reply) {
+      const { direction, done } = dialogue;
+      const flag = dialogue.choices.secondFlag;
+      talk([reply], () => {
+        if (choice === 1 && !has(state, flag)) state.flags.push(flag);
+        done?.();
+      }, false, undefined, { ...direction, reaction: true });
+    }
   }
   else {
     const { done, atBridge } = dialogue; dialogue = null;
@@ -204,11 +205,15 @@ function restAt(object: Interactable, move = false) {
 function updateStory() {
   refreshStats(state); world.build(state, true); autoSave(); render();
 }
-const corridorChoices: Record<string, DialogueChoices> = {
-  'C7-02': { labels: ['坐下聽完招呼', '問回音還記得什麼'], replies: [
+const storyChoices: Record<string, DialogueChoices> = {
+  P03: { secondFlag: 'paper-boat', labels: ['學她敲窗 · 削盾', '收下紙船 · 治療'], replies: [
+    ['米菈', '兩短一長。聽到就敲回來。這樣我就知道，你們還在路上。'],
+    ['米菈', '放在燈裡。你們走累了，就讓船載你們一程。船長准假！'],
+  ] },
+  'C7-02': { secondFlag: 'asked-echo', labels: ['坐下聽完招呼', '問回音還記得什麼'], replies: [
     ['洛恩', '謝謝你喊我吃飯。這次輪到我起身了。'], ['洛恩', '你記得今天的麵包，卻記不得昨天誰沒能回來。我想帶走的是兩天都真實的記憶。'],
   ] },
-  'C7-03': { labels: ['把提燈放在桌上', '問村人誰願接燈'], replies: [
+  'C7-03': { secondFlag: 'shared-lantern', labels: ['把提燈放在桌上', '問村人誰願接燈'], replies: [
     ['莉恩', '就先放在這裡。我想歇一下，等會兒再和你一起提。'], ['莉恩', '你只會再謝我一次。外面的人會回答，也有人願意替我拿燈。'],
   ] },
 };
@@ -223,16 +228,18 @@ function playMediumStep(step: StoryStep, object?: Interactable, steps = [step]) 
     if (step.scene === 'C8-01' && !has(state, 'star-aligned')) { state.flags.push('star-aligned'); state.xp += 24; }
     if (object?.kind === 'lamp') restAt(object);
     if (step.scene === 'C8-06') healParty(state);
-    if (step.scene === 'P00') toast('用 WASD／方向鍵移動，觸控可按住場景拖曳。靠近婆婆後按 E 或點「互動」。');
+    if (step.scene === 'P03') toast(has(state, 'paper-boat') ? '回聲「歸舟」 · 全隊治療，每戰一次' : '回聲「叩窗」 · 全敵護盾減一，每戰一次');
+    if (step.scene === 'C3-06') toast('回聲「末班車」 · 喚醒倒下的同伴');
+    if (step.scene === 'C6-04') toast('回聲「換班」 · 讓全隊一起防禦');
+    if (step.scene === 'P00') toast('點選「守燈婆婆」走近交談，或用 WASD 移動、E 互動。');
     updateStory();
     if (step.scene === 'C8-06') { audio.effect('win'); setMode('ending'); }
-    else if (step.scene === 'P00') showArea();
     else if (object && mediumDestination(state, object.id) && mediumSteps(state).length === 0) {
       goToRegion(mediumDestination(state, object.id)!);
     }
   };
   const lines = step.scene === 'C2-02' ? steps.flatMap(part => mediumLines(state, part)) : mediumLines(state, step);
-  talk(lines, complete, false, corridorChoices[step.scene], { scene: step.scene, target: object });
+  talk(lines, complete, false, storyChoices[step.scene], { scene: step.scene, target: object });
 }
 let activePuzzle: { board: PuzzleBoard; point: Interactable; feedback: string } | null = null;
 function openPuzzle(board: PuzzleBoard, point: Interactable) {
@@ -330,12 +337,12 @@ function interactStory(object: Interactable): boolean {
     talk(stop.lines, () => {
       const complete = finishQuestStop(state, quest, object.id);
       updateStory();
-      toast(complete ? `支線完成 · ${MEDIUM_TEXT[quest.id].title}` : '支線已更新 · 查看旅途日誌');
+      toast(complete ? `支線完成 · ${MEDIUM_TEXT[quest.id].title}${quest.id === 'SQ05' ? ' · 回聲「逆風」' : quest.id === 'SQ11' ? ' · 回聲「歸舟」' : ''}` : '支線已更新 · 查看旅途日誌');
     }, false, undefined, { artScene: stop.point.id });
     return true;
   }
   if (object.id.startsWith('H')) {
-    talk(MEDIUM_TEXT[object.id].lines, () => { state.flags.push(object.id); updateStory(); toast('談心已收錄至旅途日誌。'); });
+    talk(MEDIUM_TEXT[object.id].lines, () => { state.flags.push(object.id); updateStory(); toast(object.id === 'H01' ? '回聲「分食」 · 回復魔力，增進共鳴' : '談心已收錄至旅途日誌。'); });
   } else if (object.id === 'corridor-meal' && has(state, 'C7-02')) {
     talk([['回顧', '這是洛恩離開古橋回音前的回憶。'], ...MEDIUM_TEXT['C7-02'].lines]);
   } else if (object.id === 'corridor-lantern' && has(state, 'C7-03')) {
@@ -351,6 +358,7 @@ function afterInteractionReveal(action: () => void) {
 }
 function interact(object = closestObject(state)) {
   if (mode !== 'explore' || !object || pendingInteraction) return;
+  approach = undefined;
   audio.start(); audio.effect('confirm');
   world.focusInteraction(state.position, object);
   if (world.interactionRevealPending) toastEl.classList.remove('visible');
@@ -411,7 +419,7 @@ function useObject(object: Interactable) {
       talk([['守燈婆婆', '那串鈴啊……最後一個過橋的人會搖兩短一長，告訴守橋人：你也可以回家了。後來，再也沒有人替他搖那串鈴。'],
         ['洛恩', '難怪它一直守著。這一次，我們會告訴它，路上已經沒有人落下。'],
         ['守燈婆婆', '帶上這些補給。無論你們用什麼辦法過橋，記得替我向它道聲謝。']],
-      () => { state = completeBridgeQuest(state); autoSave(); toast('支線完成：橋上未響的鈴。月露藥 ×2、星泉水 ×1。'); });
+      () => { state = completeBridgeQuest(state); autoSave(); toast('橋上未響的鈴 · 叩窗回聲、月露藥 ×2、星泉水 ×1'); });
     } else if ([1, 2, 3].every(n => has(state, `herb-${n}`)) && !has(state, 'herb-reward')) {
       talk([['守燈婆婆', '這是……三株月露草？太好了，這下村裡的孩子都有藥喝了。'], ['守燈婆婆', '這枚月露護符送給你。別只照顧別人，也要照顧自己呀。']], () => { state = grantFlag(state, 'herb-reward', s => { s.party[0].accessory = 'moon-charm'; s.inventory.potion += 3; }); refreshStats(state); autoSave(); toast('支線完成：一捧月露。莉恩裝備月露護符，生命上限 +25。'); });
     } else {
@@ -456,6 +464,7 @@ async function enemyTurns() {
 async function battleAction(action: Action) {
   if (!battle || busy || battle.status !== 'active') return;
   const result = resolveAction(battle, action, partyLevel(state)); if (result.error) { toast(result.error); return; }
+  if (action.kind === 'echo') audio.stageStory(false, 'reply');
   const commandHadFocus = ui.querySelector('.battle-commands')?.contains(document.activeElement);
   battleMenu = 'main'; pendingAction = null; busy = true; render();
   try {
@@ -472,6 +481,8 @@ async function feedback(events: BattleEvent[], nextBattle: Battle) {
   const pause = (ms: number) => new Promise<void>(done => setTimeout(done, ms));
   for (let i = 0; i < events.length; i++) {
     const event = events[i];
+    const log = ui.querySelector('.battle-log');
+    if (log) log.textContent = event.text;
     if (event.target && (event.type === 'damage' || event.type === 'heal')) {
       const effect = event.effect ?? (event.type === 'heal' ? 'heal' : 'slash');
       const hits = new Map([[event.target, event.amount]]);
@@ -496,13 +507,14 @@ async function feedback(events: BattleEvent[], nextBattle: Battle) {
       await new Promise<void>(resolve => {
         dialogue = {
           lines: MEDIUM_TEXT['C8-04'].lines, index: 0, done: resolve, atBridge: false,
-          direction: { scene: 'C8-04', target: { id: 'enemy-0', x: 2.4, z: -0.5 } },
+          direction: { scene: 'C8-04', target: { id: 'enemy-0', x: 3.4, z: .15 } },
         };
         directDialogue(); render();
       });
     } else if (event.type === 'break' && event.target) {
       audio.combat('break'); world.hitEffect(event.target, 'resonance', undefined, true);
       if (event.text.includes('根鬚橫掃')) toast(event.text);
+      else toast('破盾 · 下一次行動取消，受到傷害增加 60%');
     }
   }
 }
@@ -601,7 +613,7 @@ function hud() {
     <div class="moon-phase">${icon(dawn ? 'sun' : 'moon')} <span>${dawn ? '黎明' : '月蝕前夕'}</span></div>
     <nav class="hud-nav" aria-label="遊戲選單">${navButton('book', '任務日誌', 'journal', 'J')}${navButton('people', '旅人隊伍', 'party', 'C')}${navButton('bag', '旅途行囊', 'items', 'I')}${navButton('gear', '設定與存檔', 'settings', 'Esc')}</nav>
   </header>
-  <div id="world-markers" aria-hidden="true"></div><div class="area-announcement" id="area-announcement"><span class="eyebrow">${chapterTitle}</span><h2>${z.name}</h2><p>${z.description}</p></div>
+  <div id="world-markers"></div><div class="area-announcement" id="area-announcement"><span class="eyebrow">${chapterTitle}</span><h2>${z.name}</h2><p>${z.description}</p></div>
   <div class="hud-tools">
     ${button('互動', 'interact', 'touch-interact')}
     <aside class="minimap">
@@ -623,30 +635,20 @@ function hud() {
 function navButton(name: string, label: string, next: Tab, shortcut: string) { return `<button class="nav-icon" data-action="menu:${next}" aria-label="${label}" title="${label} (${shortcut})">${icon(name)}<small>${shortcut}</small></button>`; }
 function titleScreen() {
   const available = !!loadGame(storage, 'auto').state || !!loadGame(storage, 'manual').state;
-  return `<div class="title-shade"></div>
-  <header class="title-header"><div class="wordmark">${icon('lantern')}<span>單人回合制 RPG</span></div>${button(icon('gear'), 'menu:settings', 'nav-icon')}</header>
-  <main class="title-content">
-    <h1>星燈紀行</h1><p class="title-english">STARLIGHT CHRONICLE</p>
-    <div class="title-divider" aria-hidden="true">${icon('star')}</div>
-    <p class="title-description">有些光，來自遙遠的星辰。<br>有些光，來自我們不曾遺忘的彼此。</p>
-    <div class="title-actions">
-      ${button(`${icon('lantern')}<span>啟程<span class="button-en">BEGIN YOUR JOURNEY</span></span>${icon('arrow')}`, 'new', 'primary-button')}
-      ${button(`繼續旅程 ${icon('arrow')}`, 'menu:saves', 'continue-button', !available)}
-    </div>
-  </main>
-  <div class="scene-caption"><span class="eyebrow">序章</span><h2>${ZONES.village.name}</h2><small>${ZONES.village.subtitle}</small></div>
-  <footer class="title-footer"><span>© 2026 STARLIGHT CHRONICLE</span><a href="?editor" style="color:inherit">地圖編輯器</a><button data-action="menu:help">操作指南 ${icon('arrow')}</button></footer>`;
+  return cover(available, true);
 }
 function dialoguePanel() {
   if (!dialogue) return ''; const [speaker, text] = dialogue.lines[dialogue.index];
-  const kind = layoutItem(dialogue.direction?.target?.id ?? '')?.actor ?? dialogueArtKey(speaker, dialogue.direction?.artScene ?? dialogue.direction?.scene);
+  const speakerKind = dialogueArtKey(speaker, dialogue.direction?.artScene ?? dialogue.direction?.scene);
+  const hero = speakerKind === 'lien' || speakerKind === 'loren';
+  const kind = hero ? speakerKind : layoutItem(dialogue.direction?.target?.id ?? '')?.actor ?? speakerKind;
   const end = dialogue.index === dialogue.lines.length - 1;
   const next = end && dialogue.choices
     ? dialogue.choices.labels.map((label, index) => button(esc(label), `dialogue:choice:${index}`, 'dialogue-next')).join('')
     : button(`${end ? '繼續旅程' : '繼續'} <kbd>E</kbd> ${icon('arrow')}`, 'dialogue:next', 'dialogue-next');
   const scene = dialogue.direction?.scene;
   const caption = !dialogue.atBridge && scene && MEDIUM_TEXT[scene]?.title;
-  const art = `<div class="dialogue-art">${kind ? portrait(kind) : icon('star')}</div>`;
+  const art = `<div class="dialogue-art ${hero ? speakerKind : ''}">${kind ? portrait(kind) : icon('star')}</div>`;
   return `<div class="dialogue-scrim"></div><section class="dialogue-panel" role="dialog" aria-label="${esc(speaker)}的對話" aria-modal="true">${art}<div class="dialogue-body"><div class="dialogue-heading"><h2>${esc(speaker)}</h2><span>${dialogue.index + 1} / ${dialogue.lines.length}</span></div><p tabindex="0" aria-label="對話內容">${esc(text)}</p><div class="dialogue-footer">${button('略過對話 <kbd>Esc</kbd>', 'dialogue:skip', 'text-button')}${next}</div></div></section>${caption ? `<div class="story-caption" aria-hidden="true"><span>${esc(ZONES[state.zone].name)}</span><strong>${esc(caption)}</strong></div>` : ''}`;
 }
 function bridgeIntro() {
@@ -668,7 +670,7 @@ function menuContent(): string {
     return `<article class="save-slot">${icon('save')}<div><span class="eyebrow">${slot === 'auto' ? 'AUTO SAVE' : 'MANUAL SAVE'}</span><h3>${slot === 'auto' ? '沿途的星光' : '親手留下的記號'}</h3><p>${s ? `${ZONES[s.zone].name} · Lv.${partyLevel(s)} · ${Math.floor(s.playSeconds / 60)} 分鐘` : loaded.error}</p></div><div>${button('讀取記錄', `load:${slot}`, 'outline-button', !s)}${slot === 'manual' && previousMode !== 'title' ? button('寫下此刻', 'save', 'outline-button') : ''}</div></article>`;
   }).join('')}<p class="footnote">進度保存在此瀏覽器。清除網站資料將移除記錄；不同裝置不會同步。</p>`;
   if (tab === 'settings') return `<p class="menu-intro">用適合自己的步調，走完這段旅程。</p><div class="setting-row"><div><h3>${icon('sound')} 星光的聲音</h3><p>調整音樂與音效的音量</p></div><label class="volume-control"><input aria-label="音量" type="range" id="volume" min="0" max="100" value="${Math.round(state.settings.volume * 100)}"/><output>${Math.round(state.settings.volume * 100)}%</output></label></div><div class="setting-row"><div><h3>${icon('sun')} 光影品質</h3><p>高畫質開啟陰影、泛光與螢火粒子</p></div><div class="segmented">${button('輕盈', 'quality:low', state.settings.quality === 'low' ? 'selected' : '')}${button('細緻', 'quality:high', state.settings.quality === 'high' ? 'selected' : '')}</div></div><div class="setting-row"><div><h3>${icon('leaf')} 減少動態效果</h3><p>固定劇情鏡頭與光效，停用角色浮動並縮短戰鬥等待</p></div><button class="toggle ${state.settings.reducedMotion ? 'on' : ''}" role="switch" aria-label="減少動態效果" aria-checked="${state.settings.reducedMotion}" data-action="motion"><i></i></button></div>${previousMode !== 'title' ? `<div class="setting-row"><div><h3>${icon('save')} 手動記錄</h3><p>將目前的旅程寫入手動存檔</p></div>${button('保存進度', 'save', 'outline-button')}</div><div class="setting-row"><div><h3>回到標題畫面</h3><p>返回前會先自動保存目前進度</p></div>${button('返回標題', 'title', 'text-button')}</div>` : ''}<div class="setting-row"><div><h3>低血量時停止自動攻擊</h3><p>任一隊員 HP ≤30%（含倒地）時停止；不自動補血。</p></div><button class="toggle ${state.settings.autoStopLowHp ? 'on' : ''}" role="switch" aria-label="低血量時停止自動攻擊" aria-checked="${state.settings.autoStopLowHp}" data-action="lowhp"><i></i></button></div><div class="settings-note">${icon('moon')} <p>所有星燈都能完全恢復隊伍。這是一段可以安心探索、隨時歇息的旅程。</p></div>`;
-  return `<div class="help-grid"><article><span class="eyebrow">01 / EXPLORE</span><h3>循著燈火，往前走</h3><p><kbd>W A S D</kbd> 或方向鍵：依畫面方向移動<br><kbd>E</kbd> 或 <kbd>Enter</kbd>：互動、推進對話<br><kbd>Tab</kbd> 切換帶隊（未聚焦按鈕時）<br><kbd>M</kbd> 地圖　<kbd>J</kbd> 任務　<kbd>C</kbd> 隊伍　<kbd>I</kbd> 行囊<br><kbd>Esc</kbd> 略過整段對話、暫停或返回選單</p></article><article><span class="eyebrow">02 / BATTLE</span><h3>讓弱點，成為轉機</h3><p>依速度輪流行動，點擊指令與目標。按 A 或戰鬥右上角按鈕切換自動普通攻擊；按 Esc 停止。命中弱點可削減護盾，破盾會讓敵人跳過下一次行動並受到額外傷害。古橋守木的弱點需試探，蓄力可用破盾打斷。</p></article><article><span class="eyebrow">03 / RESONANCE</span><h3>兩個人的光</h3><p>每次行動都會累積共鳴。共鳴滿 100 且兩人存活時，可以施放聯手技。防禦恢復 4 MP，也能減少傷害。</p></article><article><span class="eyebrow">04 / REST</span><h3>總有一盞燈，等你回來</h3><p>藍色星燈提供免費休息與自動記錄。一般戰鬥可以逃跑；失敗能重試，或保留探索進度回到星燈。</p></article></div><p class="footnote">觸控時，單指按住場景並往想走的方向拖曳。拖得越遠走得越快，放開就停止。也可使用畫面方向鍵，靠近人物或物件後點「互動」。</p>`;
+  return `<div class="help-grid"><article><span class="eyebrow">01 / EXPLORE</span><h3>循著燈火，往前走</h3><p><kbd>W A S D</kbd> 或方向鍵：依畫面方向移動<br><kbd>E</kbd> 或 <kbd>Enter</kbd>：互動、推進對話<br><kbd>Tab</kbd> 切換帶隊（未聚焦按鈕時）<br><kbd>M</kbd> 地圖　<kbd>J</kbd> 任務　<kbd>C</kbd> 隊伍　<kbd>I</kbd> 行囊<br><kbd>Esc</kbd> 略過整段對話、暫停或返回選單</p></article><article><span class="eyebrow">02 / BATTLE</span><h3>讓弱點，成為轉機</h3><p>依速度輪流行動，點擊指令與目標。按 A 或戰鬥右上角按鈕切換自動普通攻擊；按 Esc 停止。命中弱點可削減護盾，破盾會讓敵人跳過下一次行動並受到額外傷害。古橋守木的弱點需試探，蓄力可用破盾打斷。</p></article><article><span class="eyebrow">03 / RESONANCE</span><h3>兩個人的光</h3><p>每次行動都會累積共鳴。共鳴滿 100 且兩人存活時，可以施放聯手技。從旅人身上收集的回聲每場可用一次，不消耗回合。到日誌查閱來源。防禦恢復 4 MP，也能減少傷害。</p></article><article><span class="eyebrow">04 / REST</span><h3>總有一盞燈，等你回來</h3><p>藍色星燈提供免費休息與自動記錄。一般戰鬥可以逃跑；失敗能重試，或保留探索進度回到星燈。</p></article></div><p class="footnote">點選場景中的名牌可自動走近並互動，途中可用方向鍵中止，也可能遇敵。觸控時，單指按住場景並往想走的方向拖曳。拖得越遠走得越快，放開就停止。也可使用畫面方向鍵，靠近人物或物件後點「互動」。</p>`;
 }
 function travelMenu() {
   return `<h3 class="section-label">區域接駁</h3><div class="inline-actions regional-travel">${unlockedRegions(state).map(zone =>
@@ -680,10 +682,14 @@ function storyJournal() {
   const completed = mediumProgress(state);
   const notes = { ...LORE, ...Object.fromEntries(MEDIUM_NOTES.map(([id]) => [id, MEDIUM_TEXT[id]])) };
   const read = Object.entries(notes).filter(([id]) => has(state, id));
+  const echoes = knownEchoes(state);
   const talks = MEDIUM_TALKS.filter(([id]) => has(state, id));
   const entry = (note: { title: string; lines: string[][] }) => `<details><summary>${esc(note.title)}</summary>${note.lines.map(([speaker, text]) => `<p><b>${esc(speaker)}</b>${esc(text)}</p>`).join('')}</details>`;
   const epilogue = has(state, 'C8-06') && !has(state, 'E06') ? button('續讀返鄉尾聲', 'epilogue', 'outline-button') : '';
   return `<div class="chapter-card"><span class="eyebrow">主線 · ${completed} / 54 場</span><h3>${chapter?.title ?? '返鄉尾聲'}</h3><p>${esc(objective(state))}</p><div class="progress-track"><i style="width:${completed / 54 * 100}%"></i></div>${epilogue}</div>
+  <h3 class="section-label">提燈裡的回聲 · ${echoes.length} / ${ECHOES.length}</h3>
+  <p class="menu-intro">每場戰鬥可喚起一次回聲，不消耗回合或魔力。</p>
+  <div class="lore-notes">${ECHOES.map(e => `<details><summary>${echoes.includes(e) ? '✦' : '◇'} ${e.name} · ${e.effect}</summary><p>${e.source}</p></details>`).join('')}</div>
   <h3 class="section-label">旅途的足跡</h3><div class="chapter-list">${MEDIUM_CHAPTERS.map((item, i) => {
     const last = item.groups.at(-1)![0].scene;
     const complete = has(state, last);
@@ -749,19 +755,28 @@ function battlePanel() {
   } else if (b.status === 'defeat') commands = `<div class="battle-result"><span class="eyebrow">A LIGHT STILL WAITS</span><h2>這段旅程，還沒有結束。</h2><p>站起來吧。星燈會記得你走過的路。</p><div class="inline-actions">${button('重新挑戰', 'battle:retry', 'outline-button')}${button('回到最近星燈', 'battle:checkpoint', 'outline-button')}</div></div>`;
   else if (b.status === 'escaped') commands = `<div class="battle-result"><h2>暫別，並非放棄。</h2>${button('返回探索', 'battle:end', 'outline-button')}</div>`;
   else if (busy) commands = `<div class="battle-thinking">${icon('star')} 星光交錯之時……</div>`;
-  else if (battleMenu === 'main') commands = `<div class="turn-label"><h3>${actor?.name}的回合</h3></div><div class="command-grid">
+  else if (battleMenu === 'main') commands = `<div class="turn-label"><h3>${actor?.name}的回合</h3>
+    ${b.echoes.length ? button(`${icon('star')} ${b.echoUsed ? '回聲已用' : '喚起回聲 · 1 次'}`, 'battle:echoes', 'echo-button', !!b.echoUsed) : ''}</div><div class="command-grid">
     ${button(`${icon('sword')} 攻擊`, 'act:attack', 'command')}${button(`${icon('star')} 技能`, 'battle:skills', 'command')}
     ${button(`${icon('shield')} 防禦 <small>恢復 4 MP</small>`, 'act:guard', 'command')}${button(`${icon('bag')} 道具`, 'battle:items', 'command')}
     ${button(`${icon('sun')} 星燈破曉`, 'act:resonance', 'command resonance-command', b.resonance < 100 || b.heroes.some(h => h.hp <= 0))}
     ${button(`${icon('arrow')} 撤離`, 'act:escape', 'command', !!b.encounter.required)}
   </div>`;
   else if (battleMenu === 'skills') commands = `<div class="subcommand-heading"><h3>${actor?.name}的技能</h3>${button('返回', 'battle:back', 'text-button')}</div><div class="skill-commands">${SKILLS.filter(s => s.owner === actor?.id).map(s => button(`<span>${s.name}<small>${s.description}</small></span><b>${s.level > partyLevel(state) ? `Lv.${s.level}` : `${s.cost} MP`}</b>`, `skill:${s.id}`, 'skill-command', s.level > partyLevel(state) || (actor?.mp ?? 0) < s.cost)).join('')}</div>`;
+  else if (battleMenu === 'echoes') commands = `<div class="subcommand-heading"><h3>回聲 · 不消耗回合</h3>${button('返回', 'battle:back', 'text-button')}</div><div class="skill-commands">${ECHOES.filter(e => b.echoes.includes(e.id)).map(e =>
+    button(`<span>${e.name}<small>${e.effect}</small></span>`, `echo:${e.id}`, 'skill-command')
+  ).join('')}</div>`;
   else if (battleMenu === 'items') commands = `<div class="subcommand-heading"><h3>旅途補給</h3>${button('返回', 'battle:back', 'text-button')}</div><div class="skill-commands">${(Object.keys(ITEMS) as ItemId[]).map(id => button(`<span>${ITEMS[id].name}<small>${ITEMS[id].description}</small></span><b>× ${b.inventory[id]}</b>`, `battle-item:${id}`, 'skill-command', b.inventory[id] <= 0)).join('')}</div>`;
   else {
     const ally = pendingAction?.kind === 'item' || SKILLS.find(s => s.id === pendingAction?.id)?.target === 'ally';
     commands = `<div class="subcommand-heading"><h3>選擇${ally ? '同伴' : '敵人'}</h3>${button('返回', 'battle:back', 'text-button')}</div><div class="target-commands">${(ally ? b.heroes : b.enemies.filter(e => e.hp > 0)).map(a => {
       const defense = 'template' in a ? ` · ${a.broken ? '破盾' : `護盾 ${a.shield}/${a.maxShield}`} · ${revealedWeaknesses(a).map(element => ELEMENT_NAMES[element]).join('／') || '弱點未發現'}` : '';
-      return button(`<span>${a.name}</span><small>HP ${a.hp} / ${a.maxHp}${defense}</small>${icon('arrow')}`, `target:${a.id}`, 'target-command');
+      const preview = !ally && pendingAction ? resolveAction(b, { ...pendingAction, target:a.id }, partyLevel(state)) : undefined;
+      const hit = preview?.events.find(event => event.type === 'damage');
+      const outcome = preview?.events.some(e => e.type === 'break') ? '破盾'
+        : hit?.amount && a.hp <= hit.amount ? preview?.battle.enemies.find(e => e.id === a.id)?.hp ? '轉階段' : '擊倒' : '';
+      const forecast = hit ? ` · 預計 ${hit.amount} 傷害${outcome && ' · ' + outcome}` : '';
+      return button(`<span>${a.name}${forecast}</span><small>HP ${a.hp} / ${a.maxHp}${defense}</small>${icon('arrow')}`, `target:${a.id}`, 'target-command');
     }).join('')}</div>`;
   }
   const ready = b.resonance === 100 && b.heroes.every(h => h.hp > 0);
@@ -830,7 +845,8 @@ ui.addEventListener('click', event => {
     if (action === 'puzzle-close') closePuzzle();
     return;
   }
-  if (action === 'status') { toast(target.dataset.description!); }
+  if (action === 'approach') approachObject(a);
+  else if (action === 'status') { toast(target.dataset.description!); }
   else if (action === 'leader') setLeader(a as HeroId,true);
   else if (action === 'lowhp') { state.settings.autoStopLowHp = !state.settings.autoStopLowHp; if (mode !== 'battle' && previousMode !== 'title') autoSave(); render(); }
   else if (action === 'auto-attack') toggleAutoAttack();
@@ -849,6 +865,7 @@ ui.addEventListener('click', event => {
   else if (action === 'title') returnToTitle();
   else if (action === 'buy') { const id = a as ItemId; if (state.gold >= ITEMS[id].price) { state.gold -= ITEMS[id].price; state.inventory[id]++; autoSave(); render(); toast(`已購買${ITEMS[id].name}`); } }
   else if (action === 'use') { const h = state.party.find(h => h.id === b)!; const id = a as ItemId; if (state.inventory[id] > 0 && applyItem(h, id)) { state.inventory[id]--; audio.effect('heal'); autoSave(); render(); } else toast('目前不需要使用這個道具。'); }
+  else if (action === 'echo') battleAction({ kind:'echo', id:a });
   else if (action === 'act') prepareAction({ kind: a as Action['kind'] });
   else if (action === 'skill') prepareAction({ kind: 'skill', id: a });
   else if (action === 'battle-item') prepareAction({ kind: 'item', id: a });
@@ -857,14 +874,17 @@ ui.addEventListener('click', event => {
     if (busy) return;
     autoAttack = false;
     if (a === 'end') endBattle(); else if (a === 'retry') recoverBattle(true); else if (a === 'checkpoint') recoverBattle(false);
-    else { battleMenu = a === 'back' ? 'main' : a as 'skills' | 'items'; renderBattleMenu(); }
+    else { battleMenu = a === 'back' ? 'main' : a as 'skills' | 'items' | 'echoes'; renderBattleMenu(); }
   }
   else if (action === 'ending') { setMode('explore'); showArea(); }
 });
 canvas.addEventListener('pointerdown', event => {
   if (!event.isPrimary || event.button !== 0 || touchMove) return;
   ignoreCanvasClick = false;
-  if (event.pointerType !== 'touch' || mode !== 'explore' || pendingInteraction) return;
+  if (mode !== 'explore' || pendingInteraction) return;
+  approach = undefined;
+  pressedHit = world.pick(event.clientX, event.clientY);
+  if (event.pointerType !== 'touch') return;
   touchMove = { id: event.pointerId, x: event.clientX, y: event.clientY, dx: 0, dz: 0 };
   canvas.setPointerCapture(event.pointerId);
   joystick.style.left = `${event.clientX}px`;
@@ -895,37 +915,66 @@ for (const name of ['pointerup', 'pointercancel', 'lostpointercapture'] as const
 });
 canvas.addEventListener('click', event => {
   if (mode !== 'explore' || pendingInteraction || touchMove || ignoreCanvasClick) return;
-  const hit = world.pick(event.clientX, event.clientY);
+  const hit = pressedHit ?? world.pick(event.clientX, event.clientY);
+  pressedHit = undefined;
   if (hit?.building) { toast(hit.building); return; }
   if (hit?.id === 'lien' || hit?.id === 'loren') {
     if (hit.id !== state.leaderId) setLeader(hit.id);
     return;
   }
   if (!hit?.id) return;
-  const target = closestObject(state, hit.id);
-  if (target) interact(target);
-  else {
-    const object = areaObjects(state).find(object => object.id === hit.id);
-    if (object) toast(`走近「${object.label}」即可互動。`);
-  }
+  approachObject(hit.id);
 });
 ui.addEventListener('input', event => { const t = event.target as HTMLInputElement; if (t.id === 'volume') { state.settings.volume = Number(t.value) / 100; audio.setVolume(state.settings.volume); t.nextElementSibling!.textContent = `${t.value}%`; if (previousMode !== 'title') autoSave(); } });
 window.addEventListener('keydown', e => {
   if (e.repeat && !['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(e.key.toLowerCase())) return;
   const k = e.key.toLowerCase();
+  if (mode === 'title' && ['arrowup', 'arrowdown', 'enter', 'e'].includes(k)) {
+    const menu = Array.from(ui.querySelectorAll<HTMLButtonElement>('.title-actions button:enabled'));
+    const selected = menu.findIndex(button => button === document.activeElement);
+    const current = selected >= 0 ? selected : Math.max(0, menu.findIndex(button => button.dataset.action === 'menu:saves'));
+    if (k === 'enter' && e.target instanceof HTMLAnchorElement) return;
+    e.preventDefault();
+    if (k === 'enter' || k === 'e') menu[current].click();
+    else {
+      menu[(current + (k === 'arrowdown' ? 1 : -1) + menu.length) % menu.length].focus();
+      audio.start(); audio.effect('confirm');
+    }
+    return;
+  }
   if (mode === 'explore' && k === 'tab' && !(e.target as HTMLElement).closest('button,input,a,select,textarea,[tabindex]')) { e.preventDefault(); setLeader(state.leaderId === 'lien' ? 'loren' : 'lien'); return; }
   if (mode === 'explore' && k === 'm') { e.preventDefault(); openMenu('map'); return; }
   if (dialogue && ['e', 'enter', ' '].includes(k)) {
-    if (k !== 'e' && (e.target as HTMLElement).closest('[data-action^="dialogue:choice"]')) return;
+    const selected = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-action^="dialogue:choice"]');
+    if (selected) { e.preventDefault(); selected.click(); return; }
     e.preventDefault(); nextLine(); return;
   }
   if (dialogue && k === 'escape') { e.preventDefault(); nextLine(true); return; }
+  if ((dialogue || mode === 'battle' && !busy) && ['arrowup','arrowdown','arrowleft','arrowright'].includes(k)) {
+    const controls = Array.from(ui.querySelectorAll<HTMLButtonElement>(dialogue ? '[data-action^="dialogue:choice"]' : '.battle-commands button:enabled'));
+    if (!controls.length) return;
+    e.preventDefault();
+    const at = controls.findIndex(b => b === document.activeElement);
+    const delta = k === 'arrowleft' || k === 'arrowup' ? -1 : 1;
+    controls[at === -1 ? 0 : (at + delta + controls.length) % controls.length].focus();
+    return;
+  }
+  if (mode === 'battle' && !dialogue && !busy && ['e','enter'].includes(k)) {
+    e.preventDefault();
+    const command = (e.target as HTMLElement).closest<HTMLButtonElement>('button:enabled');
+    if (command) command.click(); else focusBattleCommand();
+    return;
+  }
   if (mode === 'battle' && k === 'a') { e.preventDefault(); if (!e.repeat) toggleAutoAttack(); return; }
   if (mode === 'battle' && k === 'escape' && autoAttack) { e.preventDefault(); toggleAutoAttack(); return; }
   if (k === 'escape') { e.preventDefault(); if (mode === 'puzzle') closePuzzle(); else if (mode === 'pause') closeMenu(); else if (mode === 'explore' || mode === 'title') openMenu('settings'); else if (mode === 'battle' && !busy && battle?.status === 'active') { battleMenu = 'main'; render(); } return; }
   if (mode !== 'explore') return;
   if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'e', 'enter', 'j', 'c', 'i', 'm'].includes(k)) e.preventDefault();
-  if (k === 'e' || k === 'enter') { interact(); return; }
+  if (k === 'e' || k === 'enter') {
+    const marker = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-marker]');
+    if (marker) marker.click(); else interact();
+    return;
+  }
   if (['j', 'c', 'i'].includes(k)) { openMenu(k === 'j' ? 'journal' : k === 'c' ? 'party' : 'items'); return; }
   keys.add(k);
 });
@@ -974,7 +1023,7 @@ function updateMarkers(nearest: Interactable | undefined) {
     layer.dataset.markers = signature;
     layer.innerHTML = candidates.map(({ object, active, main }) => {
       const symbol = main ? 'star' : object.id === 'merchant' ? 'bag' : object.kind === 'npc' ? 'chat' : object.kind === 'lamp' ? 'lantern' : 'pin';
-      return `<div class="world-marker${main ? ' is-main' : ''}${active ? ' is-active' : ''}" data-marker="${object.id}">${icon(symbol)}<span>${esc(object.label)}</span></div>`;
+      return `<button data-action="approach:${object.id}" class="world-marker${main ? ' is-main' : ''}${active ? ' is-active' : ''}" data-marker="${object.id}">${icon(symbol)}<span>${esc(object.label)}</span></button>`;
     }).join('');
     hudStamp++;
   }
@@ -995,6 +1044,14 @@ function updateMarkers(nearest: Interactable | undefined) {
   markerView = viewKey;
   const compact = frame.width < 650;
   const occupied: Box[] = [...markerLayout.occupied];
+  for (const sprite of world.sprites.values()) {
+    if (!sprite.visible) continue;
+    const point = world.project(sprite.position,sprite.position.y);
+    const x = view.left + point.x * view.width / 100;
+    const y = view.top + point.y * view.height / 100;
+    const size = view.height * sprite.scale.y / (world.camera.top - world.camera.bottom);
+    occupied.push({left:x - size*.22, right:x + size*.22, top:y - size*.45, bottom:y + size*.45});
+  }
   let shown = 0;
   const placements = Array.from(layer.children, (node, index) => {
     const element = node as HTMLElement;
@@ -1041,12 +1098,25 @@ function frame(now: number) {
     const dx = touchMove?.dx ?? (Number(keys.has('d') || keys.has('arrowright')) - Number(keys.has('a') || keys.has('arrowleft')));
     const dz = touchMove?.dz ?? (Number(keys.has('s') || keys.has('arrowdown')) - Number(keys.has('w') || keys.has('arrowup')));
     if (dx || dz) {
+      approach = undefined;
       const dir = world.screenDirection(dx, dz, !!touchMove);
       const speed = 4.2 * (touchMove ? Math.hypot(dx, dz) : 1);
       const step = dt * speed / Math.hypot(dir.x, dir.z);
       mx = dir.x * step; mz = dir.z * step;
       if (mx && world.canWalk(state.position.x + mx, state.position.z)) { state.position.x += mx; moving = true; }
       if (mz && world.canWalk(state.position.x, state.position.z + mz)) { state.position.z += mz; moving = true; }
+    } else if (approach) {
+      const next = approach.path[0];
+      const x = next.x - state.position.x, z = next.z - state.position.z;
+      const distance = Math.hypot(x,z);
+      const step = Math.min(1, dt * 4.2 / distance);
+      mx = x * step; mz = z * step;
+      if (!world.canWalk(state.position.x + mx, state.position.z + mz)) {
+        approach = undefined;
+      } else {
+        state.position.x += mx; state.position.z += mz; moving = true;
+        if (step === 1) approach.path.shift();
+      }
     }
     if (now - mapTick >= 100) {
       mapTick = now;
@@ -1056,7 +1126,12 @@ function frame(now: number) {
     nearest = updatePrompt(now);
     if (encounterCooldown <= 0) { const encounter = ZONES[state.zone].encounters.find(e => !state.defeated.includes(e.id) && Math.hypot(e.x - state.position.x, e.z - state.position.z) < (e.required ? 1.55 : 0.95)); if (encounter) beginBattle(encounter); }
   }
-  world.render(state, moving, mode, mx, mz, dialogue?.atBridge);
+  if (approach && !approach.path.length && mode === 'explore') {
+    const reached = closestObject(state, approach.id);
+    approach = undefined;
+    if (reached) interact(reached);
+  }
+  if (mode !== 'title' && !(mode === 'pause' && previousMode === 'title')) world.render(state, moving, mode, mx, mz, dialogue?.atBridge);
   if (pendingInteraction && !world.interactionRevealPending) {
     const action = pendingInteraction;
     pendingInteraction = undefined;
