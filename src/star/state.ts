@@ -1,6 +1,6 @@
 import { cost, validMastery } from './mastery';
 import { validRune } from './runes';
-import { relocateFurnishedPosition, ids, maps, open, pos, type WorldPosition, type MapId } from './maps';
+import { streetIndex, relocateFurnishedPosition, ids, maps, open, pos, type WorldPosition, type MapId } from './maps';
 
 import { isDevice, validBoard, type Boards } from './devices';
 
@@ -398,7 +398,7 @@ export function read(slot: string): State | null | 'damaged' | 'blocked' {
       const state = JSON.parse(raw);
       for (const p of [state.location, state.checkpoint])
         if (p && ids.includes(p.map))
-          relocateFurnishedPosition(p, maps[p.map].sites, false, p.map === 'glen' ? state.flags : []);
+          relocateFurnishedPosition(p, maps[p.map].sites, false, streetIndex(p.map) >= 0 || p.map === 'glen' || p.map === 'arch' || p.map === 'quay' || p.map === 'locks' || p.map === 'station' || p.map === 'train' || p.map === 'ridge' || p.map === 'pipes' || p.map === 'stacks' || p.map === 'vault' || p.map === 'dial' || p.map === 'spire' ? state.flags : []);
       return valid(state) ? state : 'damaged';
     } catch {
       return 'damaged';

@@ -34,20 +34,24 @@ export type Monster = [
 ];
 export const foes: Record<string, Monster> = {
   ...ranks,
-  brine: ['鳴沙甲', 152, 34, 9, 3, ['突刺', '冰霜'], 'sentinel'],
+  brine: ['鳴沙甲', 152, 34, 9, 3, ['突刺', '冰霜']],
   drifter: ['擺渡幽光', 180, 31, 10, 3, ['星光', '突刺'], 'wisp'],
-  mud: ['淤泥之靈', 260, 42, 9, 3, ['火焰', '斬擊'], 'root'],
+  mud: ['淤泥之靈', 260, 42, 9, 3, ['火焰', '斬擊']],
   warden: ['沉星守衛', 1050, 54, 8, 4, ['突刺', '火焰']],
   soot: ['煤煙蛾', 205, 39, 14, 3, ['星光', '雷電'], 'moth'],
   porter: ['查票員', 335, 46, 11, 4, ['突刺', '斬擊'], 'sentinel'],
   railkeeper: ['巡軌人', 1480, 64, 10, 4, ['火焰', '斬擊']],
-  signal: ['號誌燈', 138, 33, 6, 2, ['冰霜', '突刺'], 'wisp'],
+  signal: ['號誌燈', 138, 33, 6, 2, ['冰霜', '突刺']],
   crow: ['逐風鴉', 255, 49, 15, 3, ['突刺', '雷電'], 'raven'],
-  beast: ['霜背獸', 540, 59, 10, 4, ['火焰', '星光'], 'root'],
+  beast: ['霜背獸', 540, 59, 10, 4, ['火焰', '星光'], 'frostback'],
   gale: ['迴音鳴鷲', 2090, 72, 16, 4, ['雷電', '突刺'], 'echo-rook'],
   blot: ['洇墨怪', 350, 52, 10, 3, ['雷電', '冰霜'], 'wisp'],
+  bookMoth: ['蠹紙蛾', 352, 51, 13, 3, ['火焰', '斬擊'], 'moth'],
+  inkblot: ['洇墨怪', 435, 52, 10, 3, ['雷電', '冰霜'], 'inkblot'],
   pagekeeper: ['白頁典守', 2520, 82, 12, 5, ['冰霜', '火焰']],
+  starCrow: ['銜星鴉', 470, 63, 16, 3, ['突刺', '雷電'], 'raven'],
   ghost: ['誓約殘影', 1020, 71, 14, 4, ['星光', '斬擊'], 'oath-echo'],
+  oilSlime: ['噬油泥', 490, 66, 10, 3, ['冰霜', '火焰'], 'mud'],
   eclipse: ['無光守鐘人', 3530, 93, 13, 5, ['斬擊', '突刺']],
   slime: ['露珠軟泥', 78, 18, 6, 2, ['火焰']],
   moth: ['月塵蛾', 65, 16, 14, 2, ['斬擊', '雷電']],
@@ -66,14 +70,19 @@ export const encounters: Record<string, string[]> = {
   silt: ['mud', 'brine'],
   warden: ['warden'],
   smoke: ['soot', 'soot', 'drifter'],
+  stowaway: ['soot', 'soot'],
   porter: ['porter', 'soot'],
   railkeeper: ['railkeeper', 'signal', 'signal'],
   windPack: ['crow', 'crow', 'soot'],
   frost: ['beast', 'crow'],
+  cliffFlock: ['crow', 'crow'],
   gale: ['gale'],
-  spill: ['blot', 'blot', 'porter'],
+  bookMoths: ['bookMoth', 'bookMoth'],
+  spill: ['inkblot', 'inkblot'],
   pagekeeper: ['pagekeeper'],
+  starCrows: ['starCrow', 'starCrow'],
   remnant: ['ghost', 'blot'],
+  oilSlimes: ['oilSlime', 'oilSlime'],
   eclipse: ['eclipse'],
   lesson: ['slime'],
   nest: ['moth', 'slime'],
@@ -247,7 +256,7 @@ export function fight(state: State, id: string): Battle {
   return b;
 }
 const nextRound = (b: Battle, f: Fighter) => b.round + Number(!b.queue.includes(f.id));
-function intent(b: Battle, f: Fighter) {
+export function intent(b: Battle, f: Fighter) {
   const round = nextRound(b, f);
   if (f.broken) return '破盾';
   if (f.status.凍結) return '凍結';
@@ -278,12 +287,13 @@ export function warning(b: Battle, f: Fighter) {
     case '回春':
       return '回春 · 敵方全體 +12%';
     case '蓄力':
-      return '準備蓄力';
+      return f.kind === 'eclipse' && b.phase===3 ? '連續蓄力 · 保留星能破盾' : '準備蓄力';
     case '橫掃':
+      if (f.kind === 'eclipse') return '全隊橫掃 · 破盾打斷或防禦';
       return f.kind === 'gale'
-        ? '橫掃 · 消耗魔力'
+        ? '橫掃 · 防禦可保住魔力'
         : f.kind === 'pagekeeper'
-          ? '橫掃 · 抹去共鳴'
+          ? '橫掃 · 每人未防禦扣 12 共鳴'
           : '蓄力 · 即將橫掃全隊';
     default:
       return next + ' → ' + targetOf(b, f)?.name;

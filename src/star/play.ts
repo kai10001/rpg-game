@@ -11,10 +11,13 @@ import story from '../../STAR.md?raw';
 import { cover, button as btn, esc, icon } from '../cover';
 import { loadCharacterAtlases } from '../sprites';
 import { forestPatrol } from './patrol';
-import { Scene } from './scene';
+import { pawlsReleased } from './spire';
+import { lowTide } from './quay';
+import { Scene, texture } from './scene';
 import { Sound } from './sound';
 import {
   distance,
+  streetIndex,
   layoutKey,
   maps,
   neighbor,
@@ -50,7 +53,7 @@ import {
 } from './state';
 import { companions, complete, personal, gates, objectives, locked, bosses, epilogue } from './campaign';
 import { devices, isDevice, changeBoard, solved, organNotes } from './devices';
-import { script, goal, answer, storyIds, gone, waypoint, lensIds, type Page } from './story';
+import { script, goal, answer, dockReports, storyIds, gone, waypoint, lensIds, type Page } from './story';
 import { hud, puzzle, portrait, enabledTabs, menuContent, titles, trailRecord, type Tab } from './panels';
 import {
   act,
@@ -102,6 +105,7 @@ let from: Cell = state.location,
   elapsed = 0,
   near = '',
   cooldown = 0;
+const hasPatrols = (map: MapId) => streetIndex(map) >= 0 || maps[map].region === 'forest' || map === 'quay' || map === 'locks' || map === 'station' || map === 'train' || map === 'ridge' || map === 'pipes' || map === 'stacks' || map === 'vault' || map === 'dial' || map === 'spire';
 let forestTime = 0;
 let avoided = '';
 let talk: { id: string; pages: Page[]; n: number; done: () => void } | undefined;
@@ -166,7 +170,7 @@ function track() {
   sound.change(id, state.settings);
 }
 function render() {
-  const ending = mode === 'ending' || ['ending', 'sunrise', 'homecoming'].includes(talk?.id ?? '');
+  const ending = mode === 'ending' || ['ending', 'homecoming'].includes(talk?.id ?? '');
   if (mode !== 'explore' || menu) notice.classList.remove('visible');
   game.className =
     'mode-' +
@@ -175,7 +179,7 @@ function render() {
     (state.settings.still ? ' reduced-motion' : '') +
     (state.settings.large ? ' larger' : '') +
     (ending ? ' under-stars' : '') +
-    (ending && (has('sunrise') || talk?.id === 'homecoming' || talk?.id === 'sunrise') ? ' dawn' : '');
+    (ending && (has('sunrise') || talk?.id === 'homecoming') ? ' dawn' : '');
   canvas.style.visibility = mode === 'battle' || mode === 'title' || ending ? 'hidden' : 'visible';
   track();
   near = '';
@@ -279,7 +283,7 @@ function explore(snap = false, persist = false) {
   all = sites(layout, state.location.map).filter((p) => !gone(state, p));
   if (has('ending'))
     all = all.map((p) => (p.id === 'memory' ? { ...p, name: '前往沉星水巷', art: 'gate' } : p));
-  if (state.location.map === 'trail' || state.location.map === 'glen') moveWildlife(0);
+  if (hasPatrols(state.location.map)) moveWildlife(0);
   mark = waypoint(layout, state)?.id ?? '';
   from = state.location;
   progress = 1;
@@ -316,6 +320,11 @@ function next(skip = false, choice = 'tap') {
     t.n++;
     sound.tone(560, 0.1);
     if (t.id === 'intro' && t.n === 2) sound.bell(131);
+    if (t.id === 'sunrise' && t.n === 4) {
+      // Show the city's answer now, but only commit the ending after homecoming.
+      world.build({ ...state, flags: [...state.flags, 'sunrise'] }, all, false, layout.facades);
+      sound.bell();
+    }
     render();
     return;
   }
@@ -436,6 +445,32 @@ function approach(p: Cell | Site) {
   const target = 'id' in p ? p : undefined;
   const plan = route(state.location.map, state.location, p, state.flags, target ? interactionRange(target) : 0);
   if (!plan) {
+    if (state.location.map === 'train') {
+      if (p.x >= -3 && !has('porter')) return toast('查票鉗鎖住了通往餐車的門。');
+      if (p.x >= 15 && !has('cargoBrake')) return toast('安全閂在郵車東端。');
+      if (p.x <= -14 && !has('ticket')) return toast('想進車頭，得先向餐車的桑榆領票。');
+      if (p.x <= -20 && !has('railkeeper')) return toast('巡軌人封住了駕駛室。');
+    }
+    if (state.location.map === 'spire') {
+      if (p.z<=-5 && !has('eclipse')) return toast('守鐘人的鎖鏈吊住了通往塔頂的階梯。');
+      if (Math.abs(p.x)===5 && p.z===0) return toast('兩翼各有一枚止爪，鬆開後可放下檢修橋。');
+      if (Math.abs(p.x)<=4 && p.z<=2 && !has('lastFire')) return toast('鐘面還在轉。先去西南營火旁，等大家到齊。');
+    }
+    if (state.location.map === 'dial') {
+      if (p.x <= -3 && Math.abs(p.z)<=2 && !has('tell29') && !has('remnant')) return toast('西橋等著接班人的簽名。從西塔旁的歪燈回到昨天的廣場。');
+      if (p.z <= -7 && Math.abs(p.x)<=2 && !has('orrery')) return toast('通往鐘塔的光橋還沒接通。先校準連星盤。');
+    }
+    if (state.location.map === 'vault') {
+      if (p.x >= 4 && p.z <= -4 && !has('blind')) return toast('捲簾擋住了光。旁邊的手輪還能轉。');
+      if (!has('proof')) return toast('封條上留著掌印。先去西側的透光臺查驗白紙。');
+      if (!has('pagekeeper')) return toast('典守還看守著北牆的借閱記錄。');
+      if (!has('ledger')) return toast('鐘門的卡槽空著。看看右邊的借書卡。');
+    }
+    if (state.location.map === 'stacks' && p.z === -8 && !has('catalog')) return toast('北牆的書架緊緊合著。先修復錯頁索引。');
+    if (state.location.map === 'pipes' && p.z <= 0 && !has('organ')) return toast('風門緊閉。西臺的四音風琴還在等巡燈員的訊號。');
+    if (state.location.map === 'pipes' && p.z <= -7 && !has('gale')) return toast('鳴鷲的翅風封住了北端的隘口。');
+    if (state.location.map === 'locks' && p.z <= 0 && !has('sluice')) return toast('巡檢橋還在水下。先到西側平分八升水。');
+    if (state.location.map === 'locks' && p.z <= -7 && !has('warden')) return toast('沉星守衛擋住了驗票區。');
     toast('沒有可通行的路，請檢查附近的機關或樓層。');
     return;
   }
@@ -455,7 +490,485 @@ function interact(p: Site) {
     look = undefined;
     toast(text);
   };
+  if (id === 'inspect-room-reach11--10-4' && p.detail) {
+    if (has('peachesLoaded')) return say('調度員在貨單上補了兩個小小的紅圈。背面寫著「到了灰港，先卸桃子，再卸煤」。');
+    if (!take('peachBill')) return say('「兩袋煤改裝兩筐桃，車鉤旁墊稻草。」東頭的果農留了指印。');
+    return say(p.detail.text + '　調度員在車鉤旁的貨格上畫了一撮稻草，請東頭送桃的人先過目。', () => explore(false,true));
+  }
+  if (id === 'peachGrower') {
+    if (!has('peachBill')) return say('「煤袋不能壓在水蜜桃上頭。西邊調度臺明明答應挪兩袋煤，能幫我去看看貨單嗎？」');
+    if (has('peachesLoaded')) return say('「車倒著走，桃子也會變回花苞嗎？」春姨把最後一顆桃貼在耳邊聽。');
+    if (!take('peachWrap')) return say('「桃子包好了。就在車鉤旁墊了稻草的格子，別往煤堆裡送啊。」');
+    return say('春姨對過貨單，用舊車票把桃子一顆顆裹起來。「你抬一筐，我抬一筐。看見車鉤旁邊那撮稻草了嗎？」', () => explore(false,true));
+  }
+  if (id === 'peachBay' && p.detail) {
+    if (!has('peachWrap')) return say(p.detail.text + (has('peachBill') ? '　先把改過的貨單拿給春姨看看。' : '　格子上還留著西邊調度臺的封條。'));
+    if (!take('peachesLoaded')) return say('桃筐穩穩卡在木框裡。最上頭那顆桃子的包紙上，還看得見一行「兒童半票」。');
+    state.bag[1]++;
+    world.build(state, all, false, layout.facades);
+    return say('兩筐桃落進稻草裡，一顆也沒碰傷。春姨替你擦掉袖口的煤灰，送你一瓶星泉水。', () => explore(false,true));
+  }
+  if (id === 'freightHand' || id === 'brakeKeeper') {
+    const line = id === 'freightHand'
+      ? has('tell11') ? '今早送回來的座椅少了一把。我沒報失，車窗上有人寫了「有人坐」。'
+        : has('stand11') ? '空座車不再倒退了。有人在車頭那扇窗上呵氣，你去聽聽他還想去哪裡。'
+        : !has('see11') ? '青鉗是給空座車剪票的。昨晚每張椅子底下都落了一張票根，明明一個人也沒坐。'
+        : !has('raid11') ? '東邊那群燐蛾又繞著煞車燈打轉了。牠們一來，我就分不清哪盞才是停車的紅燈。'
+        : !has('first11') ? '燐蛾散了。東側燈架上還有幾盞沒亮，得把煞車燈全接上。'
+        : !has('middle11') ? '煞車燈都亮了，油管接板在北邊。那裡聽得見車輪聲，從來沒人看見它往前走。'
+        : !has('last11') ? '接板穩了。西邊星盤記的是回送車次，得倒著讀，末班才是頭班。'
+        : '聽這股顫音。西北吊架底下那頭獸，又在咬鋼索了。'
+      : has('tell11') ? '帶他回第零月臺的票，這回只剪了一個孔。是個小小的袖口。'
+        : has('stand11') ? '吊索終於不響了。車頭那扇窗又起霧了，快過去看看。'
+        : has('last11') ? '七年前吊索斷過一回。西北吊架底下那頭獸，總沿著當年繃斷的鋼索兜圈。'
+        : '那孩子小時候靠著車窗等。每回他在霧上畫一筆，外頭就有個人拆掉一針毛線。';
+    return dialogue('note', () => explore(), [[p.name,line]]);
+  }
+  if (id === 'warmShoes' && p.detail) {
+    if (has('shoesHome')) return say('爐邊剩下兩團皺巴巴的時刻表。上頭用炭筆圈起了明早的頭班車。');
+    if (has('warmPair')) return say('鞋子已經烘乾了。東邊那個裹著毯子的孩子，腳上還只有襪子。');
+    if (!has('starToes')) return say(p.detail.text + '　邱叔隔著爐火朝東邊的毯子堆指了指。「先問問是誰的，別又穿錯了。」');
+    take('warmPair');
+    return say('把兩隻鞋尖一併，正好是一顆星。邱叔抽走吸飽水的時刻表，替你把暖烘烘的小鞋包好。', () => explore(false,true));
+  }
+  if (id === 'slipperKid') {
+    if (take('starToes')) return say('「邱叔叫我在這裡等鞋乾。我的鞋要把腳尖靠在一起，才看得見一整顆星。明天頭班車開以前，能幫我去西邊的火爐找找嗎？」', () => explore(false,true));
+    if (!has('warmPair')) return say('「兩隻鞋，一顆星。爐子旁邊那麼多鞋，別拿成別人的喔。」');
+    if (!take('shoesHome')) return say('「你看，我坐著也能讓星星一閃一閃。」孩子把腳尖碰在一起，又慢慢分開。');
+    state.bag[2]++;
+    return say('小禾把兩隻腳尖碰在一起，笑得毯子直抖。她從小包裡取出一朵復甦花。「換你帶一顆星走。」', () => explore(false,true));
+  }
+  if (id === 'nightSweeper' || id === 'nightCook') {
+    const line = id === 'nightSweeper'
+      ? has('tell10') ? '他以前蹲在第三張椅子下面刻尺。每回兒子來，就讓孩子脫了鞋，踩在上一回的腳印旁邊。'
+        : has('stand10') && has('last10') ? '三號椅子底下有幾道刻痕。那雙小腳印，剛才好像又往前挪了一點。'
+        : has('raid10') ? '北邊的叫醒臺旁邊晾著五隻襪子。每次收下來，數一數就剩四隻。'
+        : has('middle10') ? '橋通了。北邊那張長椅只留給值夜的人，你替我看看，下面那團煤灰還在動嗎？'
+        : has('deduce10') ? '他睡著也認得那把刷子。後頭有條送炭槽，西邊的寄衣牌、橋頭的滑槽都結了霜。'
+        : '昨晚三個人都朝南看車。掃到二、三號中間，布條忽然被勾住了。你瞧，還掛在我的水桶上。'
+      : has('shoesHome') ? '那孩子學會了。下回碰上下雨天，記得把報紙揉鬆再塞，鞋尖才不會變形。'
+        : has('last10') ? '叫醒鈴響過了。我得把熱湯再滾一回，給趕頭班車的人暖暖胃。'
+        : has('middle10') ? '送炭橋通了。你聽，後頭的叫醒鈴還沒響，晾襪子那排鐵鉤倒先唱起來了。'
+        : '吃碗熱的吧。睡過站不用怕，北邊值夜間有塊叫醒牌，寫下車次就有人來拍肩膀。';
+    return dialogue('note', () => explore(), [[p.name,line]]);
+  }
+  if (id === 'inspect-room-reach9-10--5' && p.detail) {
+    if (!take('signalCode')) return say(p.detail.text);
+    return say(p.detail.text + '　窗框上刻著「紅停，綠行」。東側備用柄的布套也是這雙手縫的。', () => explore(false,true));
+  }
+  if ((id === 'signalOne' || id === 'signalTwo') && p.detail) {
+    if (has('flagStopped')) return say(id === 'signalTwo' ? '紅臂仍舊橫著。巡道車穩穩停在東側的白線前。' : '綠柄已經鎖好，等石伯收完工具才放車。');
+    if (!has('signalCode')) return say(p.detail.text + '　要攔下巡道車，得先去東北角的信號房認清哪支是紅柄。');
+    if (id === 'signalOne') return say('一顆扣是綠柄。你把手縮了回來。石伯還在收工具，現在不能放車。');
+    take('flagStopped');
+    world.build(state, all, false, layout.facades);
+    sound.bell(523);
+    return say('兩顆扣，紅停。你拉下備用柄，紅臂橫過來，巡道車停在白線前。小柳在工具桌旁朝你招手。', () => explore(false,true));
+  }
+  if (id === 'signalPupil') {
+    if (!has('flagStopped')) return say(has('signalCode') ? '「得讓巡道車停在白線前。兩支備用柄就在桌子兩邊，哪一支是紅停？」' : '「東線的巡道車快回來了，備用柄卻都黑了。師傅說，去東北角的信號房摸摸布套，閉著眼也認得紅停。」');
+    if (!take('signalLesson')) return say('小柳閉著眼睛一針一針縫。「兩顆是停，一顆是行。這次我再多繞兩圈線，洗不掉了。」');
+    state.bag[0]++;
+    return say('「石伯平安下工啦！」小柳從值夜包裡拿出一瓶月露藥送你。她把兩顆備用鈕扣牢牢縫進袖口。', () => explore(false,true));
+  }
+  if (id === 'switchHand' || id === 'lateMother') {
+    const line = id === 'switchHand'
+      ? has('tell9') ? '他站了一輩子。你看椅腳旁那兩塊磚，靴底都磨出窩了。'
+        : !has('raid9') ? '拉桿卸了，西邊的廢枕木還在往岔尖爬。昨晚我剪斷一條根，切口裡全是鐵釘。'
+        : !has('first9') ? '西邊岔槽裡還卡著一塊冰。上回我伸手去掏，連手套都凍在裡頭。'
+        : !has('middle9') ? '去對一對西橋頭的星位吧。夜班工都靠那座橋換班。'
+        : !has('stand9') ? '跨線橋落下來了。東臺那尊巨像還在替早就撤掉的死巷守夜，別讓它扳回去。'
+        : !has('last9') ? '巨像歇了。北口還缺一枚通車印，壓印的機器就在班表前頭。'
+        : '你也聽見那聲「喀」了？去看看值班椅，踏板底下的彈簧是我換的。'
+      : has('tell9') ? '椅背放平了，剛好夠我抱著孩子坐。那年也是這樣。有個穿舊靴子的人說，他喜歡站著看風景。'
+        : '每次聽到「沒位子啦」，窗裡就會響兩下。喀，嗒。孩子總是聽到第二聲才肯睡。';
+    return dialogue('note', () => explore(), [[p.name,line]]);
+  }
+  if (id === 'inspect-room-reach8--10-4' && p.detail) {
+    if (has('mintRefund')) return say('小盤裡多了一張還溫著的油紙。上頭歪歪斜斜寫著「夜班的，趁熱吃」。');
+    if (!take('mintSlip')) return say('半張領條，十七號，紙角沾滿白麵粉。東邊等車的人手裡也有半張。');
+    return say(p.detail.text + '　你在盤底找到半張領條。十七號，摺痕裡全是麵粉。', () => explore(false,true));
+  }
+  if (id === 'mintBaker') {
+    if (!has('mintSlip')) return say('「趕早車送麵包那天，找零忘了拿。西邊爐房的師傅說替我留著。你瞧，這半張領條都快洗爛了。」');
+    if (!take('mintRefund')) return say('「孩子問我，麵包怎麼少了兩個？我說，夜裡有人守著爐子，咱們早上才有零錢找。」');
+    state.bag[1]++;
+    return say('兩截十七號正好拼攏。麵包師領回了銅錢，給夜班留了兩個熱麵包，又把隨身的星泉水塞進你手裡。', () => explore(false,true));
+  }
+  if (id === 'mintHand' || id === 'mintClerk') {
+    const line = id === 'mintHand'
+      ? has('last8') ? '水涼了，錢邊就不捲了。今晚總算能摘下手套，捧著碗喝口熱的。'
+        : has('middle8') ? '這下能走直橋了。東邊淬水槽還是燙的，幫我接通轉流管好嗎？'
+        : has('first8') ? '聽，西橋有人討錢。爐子停了七年，那副盔甲還是準點來收夜班費。'
+        : '先撥銅算盤，亮了燈才輪到我們開爐。西邊的巡夜簿上，一班人只能排一次。'
+      : has('vow1-0') ? '他念到第三個名字就啞了。我替他翻了一頁，排隊的人跟著一個個念下去。'
+        : has('vow1-1') ? '我替他按門牌裝袋。他回來時口袋裡只剩半顆糖，還跟我借了條乾淨手帕。'
+        : has('stand8') ? '那兩本帳從櫃裡消失了。你聽，算盤底下有翻頁聲。'
+        : '北庫的左冊寫人名，右冊記斤兩。每晚鎖門前，我都得把左冊翻回第一頁。早上來，它又翻到最後一頁了。';
+    return dialogue('note', () => explore(), [[p.name,line]]);
+  }
+  if (id === 'inspect-room-reach7-10--5' && p.detail) {
+    if (has('bellsHome')) return say('寄存格裡只剩一張簽收單，背面寫著「下回寄東西，記得把兩顆鈴都繫在外頭。奶奶聽得見。」');
+    sound.tone(746,.76,.32);
+    if (!take('caseChime')) return say('一低、一高。蘇婆婆說她閉上眼也認得孫子推的車。');
+    return say(p.detail.text + '　你扶穩箱子，聽清了兩個音，一低、一高。', () => explore(false,true));
+  }
+  if (id === 'bellCart' && p.detail) {
+    sound.tone(746,.76,.32);
+    if (take('cartChime')) return say(p.detail.text + '　車把兩端各繡了一個「蘇」字。', () => explore(false,true));
+    return say(has('bellsHome') ? '車鈴又響了兩聲。東邊長椅上的小鈴也跟著響了。' : p.detail.text);
+  }
+  if (id === 'bellGran') {
+    if (!has('caseChime')) return say('「孫子給我寄了個會唱歌的箱子。牌上的小字我看不清，能替我去北邊的託運所聽聽嗎？」');
+    if (!has('cartChime')) return say('「兩個音？他小時候跟我推車，一人搖一顆鈴。西邊過磅臺旁還停著那輛車呢。」');
+    if (!take('bellsHome')) return say('蘇婆婆輕輕搖著小鈴。「這回啊，換我叫他回家吃飯。」');
+    state.bag[2]++;
+    sound.tone(746,.76,.32);
+    return say('你敲出車鈴的節拍。託運所裡也響了兩聲。「是我教他的送貨調！」蘇婆婆簽收了提箱，從胸前解下一朵復甦花，別在你衣襟上。', () => explore(false,true));
+  }
+  if (id === 'trunkHand' || id === 'tagMender') {
+    const line = id === 'trunkHand'
+      ? has('middle7') ? '滑槽接好了。以前我們得繞去北端車尾，兩人抬一口箱子，肩膀都磨破了。'
+        : has('raid7') ? '西庫照星位分車次。分完線，沿地上的銅條去推冷藏滑槽，就能抄近路送到東庫。'
+        : has('deduce7') ? '剛才西邊有口箱子自己開了。裡面伸出一隻手，把我的鎖扣又扣了回去。'
+        : '藍箱子我搬上去三回了，回頭它又往下溜。先看看綁在把手上的牌，價目表在西邊的秤上。'
+      : has('tell7') ? '我把拓印紙裁成小塊了。下回有孩子寫不出名字，就讓他把想去的地方畫下來。'
+        : has('deduce7') ? '以前的收據，正本交給客人，底下一張留給自己。他把那張紙折得那麼小，手心都攥白了。'
+        : '票夾卡死了，裡頭還夾著兩張票。先對著光看孔，再去東北角的託運所讀換票規矩。';
+    return dialogue('note', () => explore(), [[p.name, line]]);
+  }
+  if (id === 'childScale' && has('tell7')) return say('量尺的背面貼著七張薄紙，第一張的筆畫抖得厲害。最後一張上，「媽媽」兩個字寫得端端正正。');
+  if (id === 'inspect-room-reach6--10-4' && p.detail) {
+    if (!take('gloveStar')) return say(has('paperLantern') ? '手套的小袋裡換了一張紙條。「梅姨，今晚我替妳照路。」' : '票根的星尖缺了一角。背面寫著「小星，另一半等洗煤溝的水清了再找。」');
+    return say(p.detail.text + '　票根背面寫著「給小星的燈」。你記下了星尖的缺口。', () => explore(false,true));
+  }
+  if (id === 'wetStar') {
+    take(id);
+    return say('你從濾網上揭下一片紫色油紙。剪成星形的半張票根，尖角剛好能嵌進另一半。', () => explore(false,true));
+  }
+  if (id === 'paperKid') {
+    if (!has('gloveStar')) return say('「梅姨每晚拿廢票幫我糊燈。今天她把星星藏在值房的白手套裡，說要我自己找。」');
+    if (!has('wetStar')) return say(has('first6') ? '「溝裡的水變清了！北頭那張濾網上，有塊紫色的東西在閃。」' : '「另一半被風吹進東邊的洗煤溝了。轉流管一堵，水就黑得什麼都看不見。」');
+    if (!take('paperLantern')) return say('「爹認得這顆星。就算下煤雨，他走過橋也看得見我。」');
+    state.bag[0]++;
+    sound.bell();
+    return say('小星照著手套裡的缺口拼好兩半票根。燈一亮，紫星就落在長椅上。「爹的夜班快下工了。這瓶月露藥給你，洗掉手上的煤灰吧。」', () => explore(false,true));
+  }
+  if (id === 'coalHand' || id === 'punchAunt') {
+    const line = id === 'coalHand'
+      ? !has('first6') ? '我洗一車煤，街坊就少一桶乾淨水。幫我把北頭的轉流管接好，這水還能再用一遍。'
+        : !has('middle6') ? '瞧，沉下來的煤泥還能壓成煤餅。沿銅管往西走，橋頭那塊石板得照票孔填。'
+        : has('raid6') ? '北邊打卡鐘停了七年。可每次這頭一交班，對岸就有人跟著排隊。'
+        : '過橋先收好票。那隻鴉專挑新剪的票根，昨晚還在北口叼走我的飯錢。'
+      : has('tell6') ? '那孩子說要賠一雙，問我左手也得量嗎？我讓他把左右都寫上，免得他忘。'
+        : has('see6') ? '以前過西邊的平交道得繞一大圈。北口那本巡夜簿還在，翻到凱爾頭一天上工那頁看看。'
+        : '破傘底下那把票夾，我早就卸了彈簧。可一下雨，它就自己剪起票來。你瞧瞧地上的腳印。';
+    return dialogue('note', () => explore(), [[p.name, line]]);
+  }
+  if (id === 'shiftClock' && has('tell6')) return say('七年沒動的分針往前跳了一格。卡槽裡多了一雙毛線手套，左手包著右手。');
+  if (id === 'inspect-room-reach5-10-4' && p.detail) {
+    if (!take('shortLine')) return say(has('rescueKnot') ? '鉤上掛了三段短纜，末端都收得整整齊齊。' : '小繞在圈裡畫了兩隻手。繩頭從底下穿過來，兩人各拉一端。');
+    return say(p.detail.text + '　圈裡是小繞的手印，旁邊留了一個空位，剛好夠你放下另一隻手。', () => explore(false,true));
+  }
+  if (id === 'knotBoy') {
+    if (!has('shortLine')) return say('「師傅把我的短纜掛在屋裡。你看得懂最後那個圈嗎？我總少一隻手。」');
+    if (!has('middle5')) return say('「等西堤的纜橋放穩，我就能鬆手了。到時候你拉另一頭，好不好？」');
+    if (!take('rescueKnot')) return say('小繞把剛學會的繩結繫在矮樁上。「這樣，跟我一樣矮的人也夠得著。」');
+    state.bag[1]++;
+    sound.bell();
+    return say('你把手伸進圈裡。小繞從底下穿回繩頭，試著拉了三下。這回圈沒縮緊。「成功了！這壺星泉水給你，咱們輪著歇。」', () => explore(false,true));
+  }
+  if (id === 'lineHand' || id === 'rollKeeper') {
+    const line = id === 'lineHand'
+      ? has('tell5') ? '昨晚收纜，北頭多了一個結。我認得那手勢。她總把繩尾留得長，怕孩子抓不住。'
+        : has('stand5') ? '巨像放下劍的時候，北堤傳來一聲「到」。洪伯的簿子上，也有它的名字嗎？'
+        : has('raid5') && has('first5') && has('middle5') ? '沿東堤往北走，穿過兩根斷柱就是擱淺的救生艇。當心守著缺口的巨像。'
+        : has('see5') && !has('raid5') ? '西邊的斷木纏住纜了。我剛才想去解，木頭底下竟有東西眨了眨眼。'
+        : has('first5') ? '冰排乾淨了。順著銅軌往東走，橋頭的絞盤上有三盞小燈。'
+        : has('see5') ? '斷木清掉了，西堤盡頭的槽裡還塞滿碎冰。別用手去掏，那下頭有暗流。'
+        : '聽，拉三下是報平安。南樁這個圈七年沒換過，每回剪下來，隔天又好端端套在樁上。'
+      : has('tell5') ? '昨夜點名，七年來頭一回沒喊第二遍。早上起來，嗓子倒有點不習慣。'
+        : has('last5') && has('stand5') ? '點完名，照例該收簿了。可北樁還有人在拉繩。你替我去應一聲吧。'
+        : has('vow0-1') ? '你看，當年綁在纜上的嫩根都開花了。我每天數一遍，剛好一戶一朵。'
+        : '那年大家躺在網上，一個接一個報名字。如今孩子拿它盪鞦韆，還會照那個順序喊。';
+    return dialogue('note', () => explore(), [[p.name, line]]);
+  }
+  if (id === 'tideNotches' && has('tell5')) return say('水痕下露出兩行小腳印。一行往海裡去，另一行剛剛上岸。貝釦已經扣回一截小小的袖口。');
+  if (id === 'inspect-room-reach4-6-3' && p.detail) {
+    if (!take('salmonLog')) return say(has('lateSalmon') ? '銀鱗旁多了一道歪歪斜斜的勾。小澄寫著「今年也到齊了」。' : '值更簿後面夾著小澄的畫。缺角的尾鰭朝著西邊的鯨骨。');
+    return say(p.detail.text + '　落款是小澄。西邊的魚道旁，還有個孩子在數數。', () => explore(false, true));
+  }
+  if (id === 'fishCounter') {
+    if (has('lateSalmon')) return say('小澄把濕漉漉的袖子擰乾。「我跟秋姨說好了，明年換我來記。」');
+    if (!has('salmonLog')) return say('「每回都少一尾。你會讀大人的字嗎？塔裡有本值更簿，夾著我畫的魚。」');
+    if (!has('first4')) return say('「再等一個浪頭……可是水都堵在東礁了。」小澄指著燈塔東邊的轉流管。');
+    take('lateSalmon');
+    state.bag[2]++;
+    sound.bell();
+    return say('你陪小澄多等了一個浪頭。一截缺角的尾鰭拍上水面，濺了你倆一身。小澄把髮間的復甦花別在你袖口。「這次我數齊了！」', () => explore(false, true));
+  }
+  if (id === 'pilotHand' || id === 'wickKeeper') {
+    const line = id === 'pilotHand'
+      ? has('middle4') ? '鯨背橋落穩了。過去看北岸的潮尺，西邊那條救生艇上還有一匣星泉水。'
+        : has('first4') ? '魚道通了。東礁上有個影子，魚往上游，牠卻盯著水面來回走。'
+        : '藍燈給船認岸，太陽落了就收。我爹說，早在有燈塔以前，水手就是數著鯨肋回家的。'
+      : has('tell4') ? '七年前那晚，我還嫌她把油壺弄得一股魚味。第二天洗了三遍，還是捨不得倒掉最後一口。'
+        : has('deduce4') ? '端湯的人都走北面那道堤。天黑了，沿著濕腳印走，別踩空。'
+        : '白芯擱在塔簷下，灶邊那盞裹著布，藍的在西碼頭。你烘一烘，聞聞看。';
+    return dialogue('note', () => explore(), [[p.name, line]]);
+  }
+  if (id === 'inspect-room-reach3--10--5' && p.detail) {
+    if (!take('blueCuff')) return say(has('fittedCoat') ? '藍線軸上多了一朵笨拙的蝴蝶結，兩邊的翅膀一大一小。' : '領衣條上寫著「小絮，左袖多放一寸」。');
+    return say(p.detail.text + '　你記下藍線的位置。領衣條上寫著南巷小絮的名字。', () => explore(false, true));
+  }
+  if (id === 'rainChild') {
+    if (!has('blueCuff')) return say('「春天我長高了，師傅說替我放長了一截。可每件都有那塊紅補丁……」小絮踮起腳，望向西北的縫補鋪。');
+    if (!has('see3')) return say('「等一下，先聽聽看。」小絮指著南巷兩排空袖子。明明沒有風，腳步聲卻越來越近。');
+    if (!take('fittedCoat')) return say('小絮伸出手指。袖口剛好落在手腕上，這回能牽緊大人的手了。');
+    state.bag[0]++;
+    sound.bell();
+    return say('你翻出藍線縫的左袖。小絮一套上就笑了，把一包月露藥塞進你手裡。「娘說，帶我回家的也得有一份。」', () => explore(false, true));
+  }
+  if (id === 'rainTailor' || id === 'porridge') {
+    const line = id === 'rainTailor'
+      ? has('tell3') ? '她把紙捲在豆子外頭。我拆到最後一針才懂，豆子硌著手，摸黑也能找到那張紙。'
+        : has('first3') ? '西邊的更燈亮了。橋頭那本簿子得排滿班才放橋，漏一班，就有一條巷子聽不見報潮。'
+        : '紅布是她剪的，一戶補一塊。認衣服得看裡頭的線，線軸就擱在鋪裡。更夫從西邊的觀星庭看見紅布，就知道哪家還有人。'
+      : has('vow0-1') ? '那條根一扯，我就知道網上還有人。船底發的芽，咱們留了一盆在桌邊，誰也捨不得下鍋。'
+        : '從網上接一個人，我就添一雙筷子。那碗涼了又熱了三回，小的堅持要等阿婆一起吃。';
+    return dialogue('note', () => explore(), [[p.name, line]]);
+  }
+  if (id === 'inspect-room-reach2-10-4' && p.detail) {
+    if (!take('turnedPot')) return say('新葉貼在玻璃上，葉脈間凝著一滴甜甜的水。');
+    return say(p.detail.text + '　你把盆轉了半圈。葉尖朝窗外挑水的人點了點頭。', () => explore(false, true));
+  }
+  if (id === 'seedKeeper') {
+    if (!has('turnedPot')) return say('屋裡靠窗那盆，是我孫女頭一回自己留的種。能替我把花盆轉半圈嗎？我這兩手都是鹽。');
+    if (!take('seedDew')) return say('看，連外頭那畦也跟著開了。她爺爺說，鹽花隔著窗也認得自家人。');
+    state.bag[1]++;
+    sound.bell();
+    return say('婆婆用小瓶接住第一滴花露。「留一半給明年的苗，這一瓶給你。」獲得星泉水 ×1。', () => explore(false, true));
+  }
+  if (id === 'waterHand' || id === 'netMender') {
+    const line = id === 'waterHand'
+      ? has('vow0-1') ? '你聽，根還在往船板裡鑽。我挑了十幾年水，頭一回見花開在石縫裡。'
+        : has('vow0-0') ? '小的都上岸了，還差一個人。原來是老漁婆，坐在鞦韆上不肯下來呢。'
+        : has('middle2') ? '橋通了！北岸那片白花花的可不是花。哨鴉拿尖嘴一啄，鹽就撲到苗上。'
+        : '陶罐裝雨水，木桶洗鹽。先去西邊分種，再開中間的淡水閘，省得繞兩邊的棧道。'
+      : has('vow0-0') ? '孩子們剛把補好的網掛成鞦韆。昨晚我在網上數了幾次人頭，今天就替他們推幾下。'
+        : has('vow0-1') ? '我跟著那條白根摸過去，摸到一隻小手。拉上一個，底下還牽著一個。'
+        : '魚網破了補一層，接人得補三層。工棚送來的粗繩全用上了，藥箱也搬到西北的船邊了。';
+    return dialogue('note', () => explore(), [[p.name, line]]);
+  }
+  if (id === 'inspect-room-reach1--10--5' && p.detail) {
+    if (!take('shortHorn')) return say(has('hornReply') ? '小號架上多了一截綁在一起的鞋帶，旁邊用炭筆補了一道新身高。' : '軟布下壓著一張字條：「借給桌邊的小滿，試完記得擦乾。」');
+    return say(p.detail.text + '　你用軟布包好短號，帶去給南棚的小滿試吹。', () => explore(false, true));
+  }
+  if (id === 'shellChild') {
+    if (has('hornReply')) return say('小滿把兩根鞋帶打成一個結。這一次，水底也傳回兩聲。');
+    if (!has('deduce1')) return say('「噓，桌底聽得最清楚。」小滿把半截螺殼讓給你。水泡跟著遠方的腳步，一顆一顆冒出來。');
+    if (!has('shortHorn')) return say('「我也想回一聲。西北那間試吹室有一支小號，我踮著腳還是搆不到。」');
+    take('hornReply');
+    state.bag[2]++;
+    sound.bell();
+    return say('小滿接過短號，朝井裡吹了兩聲。吊桶一沉，再拉起來時，裡面多了一朵包在貝殼裡的復甦花。', () => explore(false, true));
+  }
+  if (id === 'cordHand' || id === 'hornMaker') {
+    const line = id === 'cordHand'
+      ? has('tell1') ? '圖上最後一個結在苗圃。我這條繩送過去，剛好夠把兩張網拉在一起。'
+        : has('middle1') ? '橋板放平了。聽，東臺的弦明明斷了，怎麼還有聲音？'
+        : '井繩用四股麻，號弦只用一股。你要過海溝，沿著粗繩找西北的觀星庭。'
+      : has('hornReply') ? '聽見孩子們互相回號，我這雙老耳朵總算能歇一會了。'
+        : has('deduce1') ? '西棚刷了新漆，守夜燈又惹來一群燐蛾。進試吹間看看，那支小號今年該有人吹得動了。'
+        : '以前聽潮靠耳朵。工棚淹過一次，師父就在牆裡埋了銅管，讓院裡每個角落都聽得見。';
+    return dialogue('note', () => explore(), [[p.name, line]]);
+  }
+  if (id === 'inspect-room-reach0-10-4' && p.detail) {
+    if (!take('blueFish')) return say(has('fedCat') ? '秤盤空了，窗臺上多出幾個沾著魚油的小腳印。' : '荷葉裡的小魚還繫著藍繩。秤棚外傳來一聲貓叫。');
+    return say(p.detail.text + '　你把這尾魚包進荷葉，帶去找秤棚外的瘦貓。', () => explore(false, true));
+  }
   if (p.detail) return say(p.detail.text);
+  if (id === 'fishCat') {
+    if (!has('blueFish')) return say('瘦貓舔了舔空碟，伸爪去扒瞭望臺的門。碟邊纏著一截藍繩。');
+    if (!take('fedCat')) return say('空碟裡只剩一根魚骨。牠把尾巴搭在你的鞋尖，睡著了。');
+    state.bag[1]++;
+    return say('牠一口咬住小魚，扒開碟底的油布。裡面藏著一瓶星泉水，瓶上寫著「給替我餵貓的人」。', () => explore(false, true));
+  }
+  if (id === 'scaleHand' || id === 'fishWife' || id === 'bowlChild') {
+    const line = id === 'scaleHand'
+      ? has('fedCat') ? '總算肯吃了。牠以前跟著送魚船，認得的門比我還多。' : '整簍的送去瞭望臺過秤，散尾的擺到西邊剖。咦？那隻小的又沒來吃飯？'
+      : id === 'fishWife'
+        ? has('tell0') ? '聽，敲窗聲回來了。明早得多留幾尾小的，孩子才好挑刺。'
+          : has('see0') ? '往西點亮卸魚埠的燈，泥甲就會從碎殼裡鑽出來。沿著牠拖過的石子找洗魚槽，水一通，橋就浮起來了。'
+          : '今早收網，只有這攤的銀魚還在動。刀都放下半天了，砧板底下還在響。'
+        : has('tell0') ? '一短一長！娘開窗了。她說你們那份湯也盛好了。'
+          : has('last0') ? '窗上的印子跟石頭一樣。可是東邊水裡那個人，每次都比我先敲。'
+          : '以前我在這裡等娘收攤。現在窗戶都關著，只有水裡的窗還亮。';
+    return dialogue('note', () => explore(), [[p.name, line]]);
+  }
+  if (id === 'westPawl' || id === 'eastPawl') {
+    if (has(id)) return block(pawlsReleased(state.flags) ? '兩枚止爪都已抬起，檢修橋接上了鐘面。' : '另一頭還繃得很緊。沿外廊去另一側鬆開止爪。');
+    if (id === 'eastPawl' && !has('oilSlimes')) return block('噬油泥纏住了齒輪，先清掉漏油處的泥群。');
+    take(id);
+    explore(false,true);
+    sound.bell();
+    toast(pawlsReleased(state.flags) ? '兩側檢修橋落下。備藥吊籃已升到中階右側。' :
+      id==='westPawl' ? '十一響止爪鬆開了。東廊傳來齒輪打滑的聲音。' : '十二響止爪鬆開了。西廊還有一根繃緊的鐘索。');
+    return;
+  }
+  if (id === 'relayKit') {
+    if (take(id)) {
+      state.bag[1]+=2;
+      state.bag[2]++;
+    }
+    return say('兩瓶星泉水、一朵復甦花。籃底的小紙條寫著「喝完把空瓶送下來。看見籃子動，我才知道樓上還有人醒著。」',()=>explore(false,true));
+  }
+  if (id === 'watchRoll') {
+    if (has('vow4-0')) return say('第一格寫著「莉恩」。米菈在旁邊搶了第二格，第三格印著一枚濕漉漉的爪印。最下方有人替洛恩填了「休假」。');
+    if (has('vow4-1')) return say('交班表上多了鐵匠鋪、碼頭和山城的印記。有人在碼頭那一欄添了一句「湯杓用完，記得還給廚房」。');
+    if (has('remnant')) return say('七年來只寫過一個名字的交班表，今天終於換了筆跡。旁邊的小鈴還裹著布。');
+    return say('一百年前的銅牌上刻著「兩人同行，交班後方可離崗」。近七年的紙條都只有洛恩的簽名。有人把西塔肩帶上的鈴拆下，用布包好，擱在這裡。');
+  }
+  if (id === 'blind') {
+    if (has(id)) return block('薄紙上七個信封的影子疊成了一個。只有最底下多出一行字。');
+    take(id);
+    explore(false, true);
+    sound.bell();
+    toast('遮光簾升起。燈下有七封寫給同一個人的信。');
+    return;
+  }
+  if (id === 'waxKit') {
+    if (!has('bookMoths')) return block('蠹紙蛾聞到了封口的麥糊，整群撲在匣蓋上。');
+    if (take(id)) {
+      state.bag[1]++;
+      state.bag[2]++;
+    }
+    return say('星泉水和復甦花各一份。值夜人把藥包塞進退信袋，在封口畫了朵花。「半夜割破手，別再摸黑跑回書庫。」', () => explore(false,true));
+  }
+  if (id === 'shelfLatch') {
+    if (has(id)) return block('送書架已經收起。推車從這裡直達中廊，不必再繞過印床。');
+    take(id);
+    explore(false, true);
+    sound.bell();
+    toast('送書架向上收起，修書間和中廊相通了。');
+    return;
+  }
+  if (id === 'inkCase') {
+    if (!has('spill')) return block('墨水正順著匣縫往上爬。先清掉洇墨怪。');
+    if (take(id)) {
+      state.bag[1] += 2;
+      state.bag[2]++;
+    }
+    return say('兩瓶星泉水、一朵復甦花，壓著七年前的搶救清單。其他書都有編號，只有最後一行寫著「先救人」。', () => explore(false,true));
+  }
+  if (id === 'coatReader' || id === 'binder') {
+    const line = id === 'coatReader'
+      ? has('catalog')
+        ? '那排書架剛才挪開時，我的傘滴了一地的水。外面還下著七年前那場雨嗎？'
+        : has('borrower')
+          ? '他今天終於記起來了。我天天把鹽麵包放在他老位子上，連老闆娘都以為我愛吃。'
+          : '我和妹妹一人寄了半把傘。她說等雨停再來領。我在這兒坐了七年，連傘柄都磨亮了。'
+      : has('vow3-0')
+        ? '校錯的地方我全印進去了。師傅笑我浪費紙，自己卻把第一張塞進了袖口。'
+        : has('vow3-1')
+          ? '我留下的空白頁，昨天有人寫了「祖母的手」。底下描了一大一小兩個掌印。'
+          : has('recipe')
+            ? '那頁食譜總是晾不乾。我試著換紙，麵粉印卻跟著沾到下一張。'
+            : '桌上那頁食譜不能刷，麵粉也是原件。旁邊的手輪轉開，就能推車走中廊。';
+    return dialogue('note', () => explore(), [[p.name, line]]);
+  }
+  if (id === 'windValve') {
+    if (has(id)) return block('指針穩在綠線，兩道檢修蓋都能走人了。');
+    take(id);
+    explore(false, true);
+    sound.bell();
+    toast('風從側管逸出，兩道檢修蓋落平了。現在能直接穿往西臺。');
+    return;
+  }
+  if (id === 'lakeWinch') {
+    if (has(id)) return block('兩岸的扣環都已扣緊。沿繩索過湖，就能接上山屋的石階。');
+    take(id);
+    explore(false, true);
+    sound.bell();
+    toast('木板沿著纜索展開了。現在可以從南岸直達山口。');
+    return;
+  }
+  if (id === 'soupRunner' || id === 'windApprentice') {
+    const line = has('windNote')
+        ? '留給亞岑的湯又涼了。那晚他靠數風聲撐到天亮，現在一聽到風就要出去點人。'
+        : has('lakeWinch')
+          ? '能走渡板了！以前繞半個湖，湯面都結了冰。這一鍋能讓山屋的人喝口熱的。'
+          : '上山送湯得繞湖走。西岸別靠近破糧袋，群鴉連我圍裙上的麵包屑都不放過。',
+      apprentice = has('vow2-0')
+        ? '我把銅線接到月臺長椅上了。閉上眼，哪一節車廂煞了車，手心都知道。'
+        : has('vow2-1')
+          ? '山路轉角的鏡子亮了。隔著雪霧，我也看得見北坡的人向我比「在」。'
+          : has('reed')
+            ? '這兩個小齒印我認得。師傅一直留著一支少了半片簧的笛子。'
+            : '風把試音架上的東西都吹到西岸。那張長椅是師傅跟弟弟小時候坐的，我昨天還在蘆葦裡聽見笛聲。';
+    return dialogue('note', () => explore(), [[p.name, id === 'soupRunner' ? line : apprentice]]);
+  }
+  if (id === 'cargoBrake') {
+    if (has(id)) return say(has('stowaway') ? '安全閂仍舊開著。車尾只剩下車輪的聲音。' : '安全閂已扣在開位。木板下面還有東西在振翅。');
+    take(id);
+    explore(false,true);
+    sound.bell(440);
+    toast('行李車的閘門升起了。煤屑一路撒到車尾的藥箱旁。');
+    return;
+  }
+  if (id === 'railKit' && !has('stowaway')) return block('箱蓋上全是煤煙蛾。先把牠們趕走。');
+  if (state.location.map === 'train') {
+    const lines: Record<string,string> = {
+      windowSon: has('stay') ? '媽說我長高了，袖子得接一截。其實是她記得的那個我，還只有這麼高。' : has('rush') ? '她還記得我怕熱啊。幫我告訴她，我有把領口鬆開。' : '車窗起霧，我就把臉貼上去。這樣月臺上的人，才知道這個位子有人。',
+      knitting: '領子拆了，還能織一雙手套。這回讓他把手伸過來，我親自量。',
+      supper: has('stay') ? '第一排加一碗湯。七年來，頭一回有人肯動那副筷子。' : '最前面那桌的湯不能盛滿。那孩子一暈車，連窗外的燈都得替他遮上。',
+      diner: has('whistle') ? '這次玻璃上是霜。你看，我能在上面寫自己的名字了。' : '那晚我們端著碗從水裡爬上來。水線還在碗沿上，怎麼洗都洗不掉。',
+      mailGuard: has('post')
+        ? '你聽到了幾聲？我數到第七聲，窗上的回郵地址才消失。'
+        : has('cargoBrake')
+          ? '閘門既然開了，請把信袋留在這一頭。寄給座位的信，投進西邊那只紅郵筒。'
+          : '寄給座位的信，投進西邊那只紅郵筒。東邊的安全閂別亂拉，押運員說行李箱會喘氣。',
+    };
+    if (lines[id]) return dialogue('note', () => explore(), [[p.name, lines[id]]]);
+  }
+  if (id === 'ticketChild' || id === 'baggageClerk') {
+    const line = id === 'ticketChild'
+      ? has('vow1-0')
+        ? '售票窗裡的算盤，外頭也能撥！剛剛我把找零算對了，婆婆說明天讓我自己來買票。'
+        : has('vow1-1')
+          ? '我把薄荷糖放在窗邊了。那個挨家退票的大哥哥，走到我家時都快說不出話了。'
+          : '聽見鐘響就跑呀！報時伯伯每次看見我的菜籃，都會把長針往回撥一格。'
+      : has('post')
+        ? '今天清點退件，第一次少了那一包。原來「第一排靠窗」真的收得到信。'
+        : has('stamp')
+          ? '紅色的郵車裡有個老郵筒。等列車開門，替我試試它還收不收信吧。'
+          : '這裡只收托運的箱子。退回來的信都放在東頭那張桌上，有七封寫著同一個座位。';
+    return dialogue('note', () => explore(), [[p.name, line]]);
+  }
+  if (id === 'stamp' && has(id)) return say(has('post') ? '退信簿上，那七個紅圈都劃掉了。' : '桌上只剩七道淺淺的圓痕。凱爾收好銀幣，望向列車上的郵筒。');
+  if (id === 'teller' && has('rush')) return say('她把兩手攏在嘴邊，向車窗呵了一口氣。玻璃上慢慢浮出一隻比她還大的手印。');
+  if (id === 'breadEcho' || id === 'netEcho') {
+    const line = id === 'breadEcho'
+      ? lowTide(state.flags)
+        ? '店後那條巷子露出來了！她家只剩一扇門框。她哥哥每回去，都要先在門邊蹲下來。'
+        : '四點了，怎麼還沒聞到麵包香？她說等店後的巷子退了水就來。我要替她留兩個。'
+      : !has('quayBridge')
+        ? '我從船夫家走來補網，總要繞到南邊。替我轉轉北頭的絞盤好嗎？那座便橋收了七年了。'
+        : has('vow0-0')
+          ? '這兩條繩子是我親手搓的。曬網場保住了，鞦韆也掛回去了。你聽，還在吱呀響呢。'
+          : has('vow0-1')
+            ? '我把你帶回的種子塞進木板縫裡。今早補網的時候，發現它們開了小白花。'
+            : '別踩南灘的碎貝。鳴沙甲循著響聲來，昨天採貝的人連水箱都丟在那裡了。';
+    return dialogue('note', () => explore(), [[p.name, line]]);
+  }
+  if (id === 'quayBridge') {
+    if (has(id)) return block('便橋已經放下，可以從漁市直達水閘前的石道。');
+    take(id);
+    explore(false, true);
+    sound.bell();
+    toast('絞盤鬆開，便橋落在對岸的石座上。');
+    return;
+  }
   if (id.startsWith('depart')) {
     const n = Number(id.slice(6));
     if (!has('tell' + n)) return block('先完成這一段旅程。');
@@ -472,6 +985,8 @@ function interact(p: Site) {
     arrive(p.to, true);
     return;
   }
+  const report = dockReports[id];
+  if (report && has(id)) return block(report);
   if (locked(state, id)) return block('目前目標 · ' + goal(state)[1]);
   const event = entryFor(id);
   if (event) {
@@ -492,10 +1007,12 @@ function interact(p: Site) {
         toast(section(n).name + ' · 旅程結束，全員恢復');
       } else explore(false, true);
     };
+    // Reveal the scene alongside the narration, before committing the story.
+    if (id === 'tell9' || id === 'tell10' || id === 'tell11') world.build({ ...state, flags: [...state.flags, id] }, all.filter(site => site.id !== id), false, layout.facades);
     return dialogue(id, finishScene, conversation(state, n, beat));
   }
-  if (id.startsWith('stash')) {
-    const item = Number(id.slice(5)) % 3;
+  if (id.startsWith('stash') || id === 'saltCache' || id === 'coalKit') {
+    const item = id === 'coalKit' ? 2 : id === 'saltCache' ? 1 : Number(id.slice(5)) % 3;
     if (take(id, 0, 25)) state.bag[item] += 2;
     explore(false, true);
     toast('獲得' + ['月露藥', '星泉水', '復甦花'][item] + ' ×2 和 25 星幣');
@@ -556,7 +1073,7 @@ function interact(p: Site) {
     else begin(id);
     return;
   }
-  if (p.art === 'merchant') {
+  if (p.art === 'merchant' || id === 'inkMarket') {
     openMenu('shop');
     return;
   }
@@ -589,14 +1106,38 @@ function interact(p: Site) {
         explore(false, true);
       });
   }
+  if (id === 'snowKit' || id === 'capeKit') {
+    if (id === 'capeKit' && !has('cliffFlock')) return block('逐風鴉正在拆吊索築巢。先趕開牠們，才能取下藥箱。');
+    if (id === 'snowKit' && !has('frost')) return block('霜背獸正守著鹽岩，還不能靠近巡山隊的藥箱。');
+    if (take(id)) {
+      state.bag[1] += 2;
+      state.bag[2]++;
+    }
+    explore(false,true);
+    sound.bell(700);
+    toast((id === 'capeKit' ? '吊索班的藥箱' : '防雪藥箱') + '裡有兩瓶星泉水和一朵復甦花。');
+    return;
+  }
+  if (id === 'bridgeKit' || id === 'dredgeKit' || id === 'railKit') {
+    if (take(id)) {
+      state.bag[0] += 2;
+      state.bag[2]++;
+    }
+    explore(false, true);
+    sound.bell(700);
+    toast(id === 'railKit' ? '押運員的藥箱裡有兩瓶月露藥和一朵復甦花。' : id === 'dredgeKit' ? '清淤班的急救箱裡有兩瓶月露藥和一朵復甦花。' : '從防潮油布裡取出月露藥兩瓶、復甦花一朵。');
+    return;
+  }
   if (p.art === 'box' || p.art === 'herb') {
     if (id === 'bank' && !has('weir')) return block('水位太高，先調整水車。');
+    if (id === 'skyCache' && !has('starCrows')) return block('銜星鴉把箱扣銜進了巢。先趕走東臺的鴉群。');
     const loot: Record<string, number> = { bank: 13, box1: 15, box2: 9, box3: 8, skyCache: 30 };
     take(id, 0, p.art === 'box' ? 25 : 0, loot[id]);
     if (id === 'box3') state.bag[2]++;
     explore(false, true);
     sound.bell(700);
-    if (id === 'box2') toast('取得守夜人的帽子與 25 星幣，已放下獵舍東側的繩梯。');
+    if (id === 'skyCache') toast('取得留星石與 25 星幣。扣回銅榫，東側便橋接上了描星室。');
+    else if (id === 'box2') toast('取得守夜人的帽子與 25 星幣，已放下獵舍東側的繩梯。');
     else if (id === 'box3') toast('取得苔紋指環、復甦花與 25 星幣。');
     else toast(p.art === 'herb' ? '採到月露草' : '獲得裝備與 25 星幣');
     return;
@@ -617,11 +1158,11 @@ function interact(p: Site) {
     take(lift ? 'seal' : 'lift');
     explore(false, true);
     sound.bell();
-    toast(lift ? '古橋封印解除。' : '石頭挪開了。換莉恩點燈。');
+    toast(lift ? '星火沿石縫亮起，橋心的樹根動了。' : '石頭挪開了。換莉恩點燈。');
     return;
   }
   if (isDevice(id) || id === 'bell' || id === 'weir' || lensIds.includes(id)) {
-    if (has(id)) return say('機關已啟動。');
+    if (has(id)) return say(id === 'orrery' ? '五顆星都亮著。沿光橋向北，就是第十三扇門。' : '機關已啟動。');
     if (id === 'bell' && !['mira', 'roof', 'flame', 'stone'].every(has))
       return block('先向米菈道別，聽齊屋簷、懸燈、橋邊的鈴聲。');
     const show = () => {
@@ -883,6 +1424,7 @@ function dispatch(raw: string) {
     if (trace?.beat === 'deduce') {
       if (key !== 'deduce') return;
       if (verdict(trace.n, n)) {
+        if (id === 'deduce10') world.build({ ...state, flags: [...state.flags, id] }, all, false, layout.facades);
         dialogue(
           id,
           () => {
@@ -925,7 +1467,7 @@ function dispatch(raw: string) {
           complete(state, id);
           sound.bell(784);
           explore(false, true);
-          toast(id.startsWith('middle') ? '封印解除 · 中路已架橋' : '封印解除 · 全隊經驗 +4');
+          toast(dockReports[id] ?? (id.startsWith('middle') ? '封印解除 · 中路已架橋' : '封印解除 · 全隊經驗 +4'));
           return;
         }
       }
@@ -1227,17 +1769,24 @@ canvas.addEventListener('pointerup', (e) => {
   drag = undefined;
   if (hit) approach(hit);
 });
+const walkingResident = (id: string) => id === 'freightHand' || id === 'nightSweeper' || id === 'switchHand' || id === 'mintHand' || id === 'trunkHand' || id === 'coalHand' || id === 'lineHand' || id === 'pilotHand' || id === 'rainTailor' || id === 'waterHand' || id === 'cordHand' || id === 'scaleHand' || id === 'netEcho' || id === 'baggageClerk' || id === 'supper' || id === 'soupRunner' || id === 'binder';
 function moveWildlife(dt: number) {
   // Hold a selected encounter still while auto-walk closes the distance.
-  if (!destination || !encounters[destination.id]) forestTime += dt;
+  if (!destination || (!encounters[destination.id] && !walkingResident(destination.id))) forestTime += dt;
   for (const p of all) {
-    if (!encounters[p.id] || layout.placements[p.id]) continue;
+    if ((!encounters[p.id] && !walkingResident(p.id)) || layout.placements[p.id]) continue;
     const home = maps[state.location.map].sites.find(t => t.id === p.id)!;
     const point = forestPatrol(p.id, home, state.settings.still ? 0 : forestTime);
     if (!point) continue;
     Object.assign(p, point);
     const actor = world.actors.get(p.id);
     if (actor) {
+      if (p.id === 'frost') actor.material.map = texture(p.art, 0, p.x < actor.position.x ? 3 : 1);
+      if (walkingResident(p.id)) {
+        const dx = p.x - actor.position.x;
+        actor.userData.walk = (actor.userData.walk ?? 0) + Math.abs(dx);
+        actor.material.map = dx ? texture(p.art, Math.floor(actor.userData.walk * 5) % 4, dx > 0 ? 1 : 3) : texture(p.art);
+      }
       actor.position.x = p.x;
       actor.position.z = p.z;
     }
@@ -1247,13 +1796,13 @@ function moveWildlife(dt: number) {
   }
 }
 function step(dt: number) {
-  if (state.location.map === 'trail' || state.location.map === 'glen') moveWildlife(dt);
+  if (hasPatrols(state.location.map)) moveWildlife(dt);
   const p = state.location;
   cooldown = Math.max(0, cooldown - dt);
   progress = Math.min(1, progress + dt * 5);
   if (progress < 1) return;
   // A moving patrol can pass the same stationary player again after an escape.
-  if (avoided && p.map !== 'glen' && !all.some((v) => v.id === avoided && distance(p, v) < 1.1)) avoided = '';
+  if (avoided && streetIndex(p.map) < 0 && !['glen', 'arch', 'quay', 'locks', 'station', 'train', 'ridge', 'pipes', 'stacks', 'vault', 'dial','spire'].includes(p.map) && !all.some((v) => v.id === avoided && distance(p, v) < 1.1)) avoided = '';
   const enemy = all.find(
     (v) =>
       encounters[v.id] && v.id !== avoided && (v.id !== 'guardian' || has('seal')) && distance(p, v) < 1.1,
@@ -1278,7 +1827,7 @@ function step(dt: number) {
       : undefined;
   if (dir) n = neighbor(p.map, p, dir[0], dir[1], state.flags);
   if (!n) return;
-  if (avoided && p.map === 'glen' && !all.some(v => v.id === avoided && distance(n, v) < 1.1)) avoided = '';
+  if (avoided && (streetIndex(p.map) >= 0 || ['glen', 'arch', 'quay', 'locks', 'station', 'train', 'ridge', 'pipes', 'stacks', 'vault', 'dial','spire'].includes(p.map)) && !all.some(v => v.id === avoided && distance(n, v) < 1.1)) avoided = '';
   from = p;
   state.location = pos(p.map, n);
   progress = 0;
@@ -1318,7 +1867,7 @@ function markers() {
   labels.sort((a, b) => weight(b.dataset.site!) - weight(a.dataset.site!));
   for (const el of labels) {
     const t = site(el.dataset.site!)!;
-    const range = p.map === 'trail' || p.map === 'glen' ? (encounters[t.id] ? 4.5 : 3.1) : 6.6;
+    const range = hasPatrols(p.map) ? (encounters[t.id] ? 4.5 : 3.1) : 6.6;
     if (!weight(t.id) && Math.hypot(t.x - p.x, t.z - p.z) > range) {
       el.hidden = true;
       continue;
@@ -1393,7 +1942,7 @@ function frame(now: number) {
     if (
       mode !== 'battle' &&
       mode !== 'ending' &&
-      !['ending', 'homecoming', 'sunrise'].includes(talk?.id ?? '') &&
+      !['ending', 'homecoming'].includes(talk?.id ?? '') &&
       !menu
     ) {
       world.render(state, from, progress, dt, look, talk?.pages[talk.n][0]);

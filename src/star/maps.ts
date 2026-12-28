@@ -1,3 +1,23 @@
+import { freightGap } from './freight';
+import { waitingGap } from './waiting';
+import { switchGap } from './switchyard';
+import { mintWater } from './mint';
+import { baggageWater } from './baggage';
+import { coalWater } from './coal';
+import { dykeWater } from './dyke';
+import { whaleWater } from './whale';
+import { rainWater } from './rain';
+import { nurseryWater } from './nursery';
+import { hornWater } from './horn';
+import { marketWater } from './market';
+import { spireGap, spireHeight } from './spire';
+import { dialGap, dialHeight, westOpen } from './dial';
+import { capeGap, capeHeight } from './cape';
+import { ridgeWater } from './ridge';
+import { gangways, trainGate, trainFlags } from './train';
+import { crossing, stationWater } from './station';
+import { lockWater } from './locks';
+import { quayWater } from './quay';
 import { fronts, plans } from './buildings';
 import type { Art } from '../prop-art';
 import { isFacade, type Facade } from '../scenery';
@@ -42,6 +62,8 @@ export type Structure = [
     | 'tower'
     | 'tree'
     | 'rock'
+    | 'well'
+    | 'partition'
     | 'shelf'
     | 'table'
     | 'herbBed'
@@ -360,17 +382,33 @@ export const maps: Record<MapId, MapDefinition> = {
     inside: false,
     entry: cell(0, 10),
     solids: [
-      [-6, 6, 3, 3, 'tree'],
-      [6, 6, 3, 3, 'tree'],
-      [-6, -4, 3, 2, 'rock'],
-      [6, -4, 3, 2, 'rock'],
+      [-7, 7, 3, 3, 'shelter'],
+      [-5, 8, 1, 1, 'stump'],
+      [-6, 9, 3, 1, 'bench'],
+      [-5, 1, 3, 1, 'rock'],
+      [-9, 4, 1, 1, 'tree'],
+      [-8, 10, 1, 1, 'tree'],
+      [-2, 4, 1, 1, 'rock'],
+      [4, 4, 1, 3, 'rock'],
+      [7, 1, 3, 1, 'hollow'],
+      [10, 6, 1, 1, 'tree'],
+      [4, 9, 1, 1, 'tree'],
+      [8, 8, 1, 1, 'rock'],
     ],
     sites: [
       exit('valley', '螢光溪谷', 0, 11, 'glen'),
-      at('rest', '守橋星燈', 3, 7, 'lamp'),
+      at('rest', '守橋星燈', -3, 6, 'lamp'),
+      {
+        ...at('bridgeLog', '守橋人的交班簿', -6, 5, 'detail'),
+        detail: {
+          model: 'book',
+          text: '簿子裡夾著一條褪色的藍布。最後一頁只有兩行字。「晚班，替那孩子留半條麵包。她還搬不動門石，先帶她去看西牆上那兩個人。」',
+        },
+      },
       at('mural', '裂開的壁畫', -5, 2, 'note'),
       at('seal', '古橋封印', 0, 1, 'gong'),
-      at('root', '迷途樹靈', 6, 2, 'root'),
+      at('root', '迷途樹靈', 6, 3, 'root'),
+      at('bridgeKit', '巡橋人的藥箱', 8, 3, 'box'),
       at('guardian', '古橋守木', 0, -6, 'guardian'),
       { ...at('memory', '橋下的星空', 0, -10, 'note'), to: 'quay' },
     ],
@@ -387,17 +425,28 @@ export const maps: Record<MapId, MapDefinition> = {
       [-7, 5, 4, 3, 'house'],
       [7, -6, 5, 3, 'house'],
       [-7, -7, 3, 3, 'tower'],
-      [7, 4, 2, 2, 'rock'],
+      [-10, 5, 1, 1, 'kegs'],
+      [-7, 9, 3, 1, 'bench'],
+      [-10, -5, 1, 1, 'streetLamp'],
+      [-7, -2, 3, 1, 'bench'],
+      [9, 1, 3, 1, 'tools', 'fish', 'rope', 'bucket'],
+      [10, -3, 1, 1, 'kegs'],
+      [6, 6, 1, 1, 'rock'],
+      [8, 3, 3, 1, 'sacks'],
     ],
     sites: [
       exit('surface', '回到古橋', 0, 9, 'arch'),
       at('quayLight', '浮橋星燈', 2, 7, 'lamp'),
       at('hunt', '濕透的獵人', -2, 5, 'sefi'),
-      at('chalk', '門框上的刻痕', -9, 1, 'note'),
-      at('tideMarket', '船上商人', 6, 1, 'merchant'),
-      at('shells', '鳴沙甲群', 10, 5, 'sentinel'),
-      at('locket', '生鏽的狗牌', -9, -4, 'note'),
-      at('ferry', '空渡船', 0, -5, 'wisp'),
+      at('breadEcho', '等出爐的孩子', -5, 8, 'child'),
+      at('chalk', '門框上的刻痕', -8, 0, 'note'),
+      at('locket', '生鏽的狗牌', -6, -4, 'note'),
+      at('tideMarket', '船上商人', 5, 3, 'merchant'),
+      at('netEcho', '補網人的回音', 8, -1, 'resident-a'),
+      at('quayBridge', '收放便橋的絞盤', 5, -3, 'wheel'),
+      at('shells', '鳴沙甲群', 8, 6, 'brine'),
+      at('saltCache', '採貝人的防水箱', 10, 7, 'box'),
+      at('ferry', '空渡船', -1, -3, 'wisp'),
       exit('underground', '沉星水閘', 0, -9, 'locks'),
     ],
   },
@@ -410,19 +459,30 @@ export const maps: Record<MapId, MapDefinition> = {
     inside: false,
     entry: cell(0, 8),
     solids: [
-      [6, 5, 3, 2, 'rock'],
+      [-8, 3, 3, 1, 'tools', 'pliers', 'rope', 'lever'],
+      [-4, 6, 2, 1, 'kegs'],
+      [7, 5, 3, 1, 'bench'],
+      [3, 6, 3, 1, 'luggage'],
       [-7, -6, 3, 3, 'tower'],
       [7, -6, 3, 3, 'tower'],
     ],
     sites: [
       exit('canal', '沉星水巷', 0, 9, 'quay'),
-      at('silt', '淤泥之靈', -8, 6, 'root'),
+      at('silt', '淤泥之靈', -8, 6, 'mud'),
+      at('dredgeKit', '清淤班的急救箱', -9, 7, 'box'),
+      {
+        ...at('gaugeLog', '交班用的銅牌', -3, 4, 'detail'),
+        detail: {
+          model: 'board',
+          text: '「第八號閘，夜班交接。先裝滿五升槽，再從裡頭舀走三升。兩隻碗各四升才准開閘。」背面刻著一行新字。「最後一班車開走了，別把東邊的燈吹熄。狗還在等。」',
+        },
+      },
       at('sluice', '分潮水槽', -5, 2, 'wheel'),
-      at('kennel', '漂流的狗屋', 8, 2, 'note'),
+      at('kennel', '搬上高臺的狗屋', 8, 3, 'note'),
       at('locksLight', '水閘星燈', 3, 3, 'lamp'),
       at('warden', '沉星守衛', 0, -4, 'warden'),
-      at('roster', '閘後的名冊', 3, -7, 'note'),
-      exit('toStation', '灰港車站', 0, -9, 'station'),
+      at('roster', '閘後的乘客名冊', 2, -9, 'note'),
+      exit('toStation', '灰港車站', 0, -10, 'station'),
     ],
   },
   station: {
@@ -440,49 +500,95 @@ export const maps: Record<MapId, MapDefinition> = {
       [-9, 4, 3, 1, 'bench'],
       [-9, 8, 3, 1, 'bench'],
       [-5, 3, 1, 1, 'plant'],
-      [11, 7, 3, 1, 'luggage'],
-      [7, 7, 3, 1, 'bench'],
+      [-7, -5, 3, 1, 'bench'],
+      [-11, -4, 1, 1, 'streetLamp'],
+      [-5, -7, 2, 1, 'luggage'],
+      [1, 6, 3, 1, 'pushcart'],
+      [8, 7, 3, 1, 'luggage'],
+      [5, 0, 3, 1, 'tools', 'ticket', 'bag', 'rope'],
+      [9, 0, 3, 1, 'luggage'],
+      [7, -7, 3, 1, 'timber'],
+      [10, -8, 3, 1, 'cart'],
+      [4, -6, 1, 1, 'streetLamp'],
     ],
     sites: [
       exit('toLocks', '沉星水閘', -10, 6, 'locks'),
-      at('railLight', '月臺星燈', -5, 6, 'lamp'),
+      at('railLight', '月臺星燈', -4, 6, 'lamp'),
       at('bardReturn', '戴帽子的旅人', -2, 4, 'keel'),
-      at('teller', '候車的母親', -9, -4, 'station-mother'),
-      at('stamp', '失物招領處', 10, 1, 'note'),
-      at('railMarket', '月臺小販', 6, 5, 'merchant'),
-      at('smoke', '煤煙之群', 9, -5, 'moth'),
+      at('ticketChild', '提菜籃的孩子', -6, 4, 'child'),
+      at('teller', '候車的母親', -9, -6, 'station-mother'),
+      at('stamp', '失物招領處', 11, 1, 'note'),
+      at('baggageClerk', '分揀行李的站員', 8, 1, 'resident-a'),
+      at('railMarket', '熱茶攤販', 1, 7, 'merchant'),
+      at('smoke', '煤煙之群', 9, -6, 'moth'),
+      at('coalKit', '司爐班的補給匣', 11, -7, 'box'),
+      {
+        ...at('mailRule', '褪色的編組單', 4, -4, 'detail'),
+        detail: {
+          model: 'board',
+          text: '「開往高地的末班車，先卸信袋，再卸行李。」底下有行鉛筆字。「郵車排在行李車前面，別再把那七封退信壓在皮箱底下。」',
+        },
+      },
       at('shunt', '調車臺', 0, -3, 'gong'),
-      exit('toTrain', '夜行列車', 11, -2, 'train'),
+      exit('toTrain', '夜行列車', -10, -8, 'train'),
     ],
   },
   train: {
     name: '夜行列車',
     sub: '沒有日期的車票',
     region: 'rail',
-    w: 13,
+    w: 24,
     d: 4,
     inside: true,
-    entry: cell(-11, 0),
+    entry: cell(-9, 2),
     solids: [
-      [-9, -3, 5, 3, 'booth'],
-      [-1, -3, 5, 3, 'booth'],
-      [5, -3, 5, 3, 'booth'],
-      [-9, 3, 5, 3, 'booth'],
-      [-2, 3, 5, 3, 'booth'],
-      [4, 3, 5, 3, 'booth'],
-      [-12.5, -3, 2, 3, 'luggage'],
-      [11, -3.5, 5, 2, 'controls'],
-      [11, 3, 3, 1, 'luggage'],
+      [-22, -3.5, 5, 2, 'controls'],
+      [-22, 3, 3, 1, 'tools', 'glove', 'map', 'lever'],
+      [-17, -4, 3, 1, 'tools', 'lever', 'glove', 'lever'],
+      [-17, 4, 3, 1, 'timber'],
+      [-11, -3, 5, 3, 'booth'],
+      [-6, -3, 5, 3, 'booth'],
+      [-6, 3, 5, 3, 'booth'],
+      [-12, 4, 3, 1, 'luggage'],
+      [0, -3, 3, 3, 'dining'],
+      [3, -3, 3, 1, 'tools', 'ticket', 'book', 'abacus'],
+      [0, 3, 3, 3, 'dining'],
+      [4, 3, 3, 1, 'bar'],
+      [9, -4, 5, 1, 'mail'],
+      [10, -2, 3, 1, 'tools', 'letter', 'ticket', 'book'],
+      [13, -4, 3, 1, 'mail'],
+      [8, 3, 3, 1, 'sacks'],
+      [12, 3, 3, 1, 'cart'],
+      [18, -3, 3, 1, 'luggage'],
+      [18, 3, 3, 1, 'sacks'],
+      [22, -3, 3, 1, 'timber'],
+      [22, 3, 3, 1, 'luggage'],
+      [20, 0, 3, 1, 'luggage'],
     ],
     sites: [
-      exit('platform', '灰港車站', -13, 0, 'station'),
-      at('porter', '查票員', -7, 0, 'sentinel'),
-      at('post', '車廂郵筒', -5, -2, 'note'),
-      at('ticket', '最後一張票', -2, 1, 'station-chief'),
-      at('coachLight', '車廂星燈', 1, -1, 'lamp'),
-      at('railkeeper', '巡軌人', 5, 0, 'railkeeper'),
-      at('whistle', '駕駛室的汽笛', 9, 1, 'gong'),
-      exit('toRidge', '鳴風高地', 13, 0, 'ridge'),
+      exit('platform', '灰港車站', -9, 4, 'station'),
+      at('windowSon', '第一排的旅客', -11, -1, 'traveler'),
+      at('knitting', '織毛衣的母親', -13, -1, 'station-mother'),
+      at('coachLight', '車頭前室星燈', -13, 2, 'lamp'),
+      at('porter', '查票員', -4, 0, 'sentinel'),
+      at('supper', '送宵夜的餐務員', 2, 1, 'resident-c'),
+      at('diner', '抱著飯碗的旅客', -1, -1, 'archive-reader-3'),
+      at('ticket', '桑榆與最後一張票', 4, -1, 'station-chief'),
+      at('post', '郵務車的老郵筒', 8, -2, 'note'),
+      at('mailGuard', '守夜的郵差', 11, 1, 'station-clerk'),
+      at('cargoBrake', '行李車安全閂', 14, -1, 'gong'),
+      at('stowaway', '箱縫裡的煤煙蛾', 22, 0, 'moth'),
+      at('railKit', '押運員的藥箱', 24, 0, 'box'),
+      {
+        ...at('dispatch', '七年前的發車單', -16, 2, 'detail'),
+        detail: {
+          model: 'board',
+          text: '「水淹過第三級踏板。疏散途中，嚴禁下車。」末尾是凱爾的簽名。背面用煤灰寫著「左右兩燈，留一盞就斷不了電」。',
+        },
+      },
+      at('railkeeper', '巡軌人', -18, 0, 'railkeeper'),
+      at('whistle', '駕駛室的汽笛', -22, -2, 'gong'),
+      exit('toRidge', '鳴風高地', -24, 0, 'ridge'),
     ],
   },
   ridge: {
@@ -495,21 +601,49 @@ export const maps: Record<MapId, MapDefinition> = {
     entry: cell(0, 10),
     solids: [
       [6, 6, 4, 3, 'house'],
-      [-6, 4, 3, 3, 'tree'],
-      [8, -1, 3, 3, 'tree'],
       [-7, -8, 5, 3, 'house'],
-      [9, 7, 1, 3, 'timber'],
-      [6, -8, 3, 3, 'rock'],
+      // Arrivals, the rescue kitchen and the tuner’s outdoor bench.
+      [-5, 10, 3, 1, 'bench'],
+      [4, 10, 3, 1, 'luggage'],
+      [-8, 5, 3, 3, 'shelter'],
+      [-6, 7, 1, 1, 'cookfire'],
+      [-9, 8, 3, 1, 'timber'],
+      [9, 9, 3, 1, 'tools', 'fork', 'glove', 'pliers'],
+      [10, 6, 3, 1, 'timber'],
+      [9, 2, 1, 1, 'stump'],
+      [7, 3, 3, 1, 'tools', 'reed', 'flute', 'rope'],
+      // Old reed beds and the abandoned grain sledge.
+      [-10, 3, 3, 1, 'bench'],
+      [-10, -3, 3, 1, 'sacks'],
+      [-11, -1, 1, 1, 'tree'],
+      [-11, 5, 1, 1, 'tree'],
+      [11, -2, 1, 1, 'tree'],
+      [6, -3, 1, 1, 'tree'],
+      [-11, -8, 1, 1, 'tree'],
+      [3, -10, 1, 1, 'tree'],
+      [5, -7, 3, 1, 'rock'],
+      [10, -8, 1, 1, 'rock'],
     ],
     sites: [
       exit('expressBack', '夜行列車', 0, 11, 'train'),
-      at('snowLight', '雪松星燈', -3, 8, 'lamp'),
-      at('tuner', '調律師伊朵', 4, 3, 'ido'),
-      at('reed', '折斷的簧片', -10, 3, 'note'),
-      at('windPack', '逐風群鴉', -6, -2, 'raven'),
-      at('windNote', '山口的巡燈員', -3, -8, 'highland-injured'),
-      at('frost', '霜背獸', 9, -8, 'root'),
-      exit('toPipes', '風琴岬', 0, -10, 'pipes'),
+      at('snowLight', '雪松星燈', -2, 8, 'lamp'),
+      at('soupRunner', '分送熱湯的村民', -5, 8, 'resident-c'),
+      at('tuner', '調律師伊朵', 7, 9, 'ido'),
+      at('windApprentice', '看風的學徒', 7, 2, 'apprentice'),
+      at('lakeWinch', '救援渡板絞盤', -2, 4, 'wheel'),
+      at('reed', '折斷的簧片', -10, 1, 'note'),
+      at('windPack', '逐風群鴉', -9, -1, 'raven'),
+      at('windNote', '巡燈員亞岑', -4, -7, 'highland-injured'),
+      {
+        ...at('ridgeLog', '七年前的雪深尺', -3, -10, 'detail'),
+        detail: {
+          model: 'gauge',
+          text: '紅線比屋簷還高。七年前那一欄寫著「救回一人，借出圍巾一條」。領物人沒簽名，只在木頭上刻了兩道短痕，和一道很長的痕。',
+        },
+      },
+      at('frost', '霜背獸', 6, -9, 'frostback'),
+      at('snowKit', '巡山隊的防雪藥箱', 8, -10, 'box'),
+      exit('toPipes', '風琴岬', 0, -11, 'pipes'),
     ],
   },
   pipes: {
@@ -521,18 +655,34 @@ export const maps: Record<MapId, MapDefinition> = {
     inside: false,
     entry: cell(0, 8),
     solids: [
-      [-7, 4, 2, 3, 'rock'],
-      [6, 5, 2, 2, 'tree'],
-      [-6, -6, 2, 3, 'rock'],
-      [6, -6, 2, 3, 'rock'],
+      [-6, 3, 3, 1, 'rock'],
+      [-8, 6, 1, 1, 'tree'],
+      [-5, 7, 3, 1, 'bench'],
+      [-2, 8, 1, 1, 'tree'],
+      [6, 3, 3, 1, 'tools', 'reed', 'pliers', 'rope'],
+      [9, 5, 1, 1, 'kegs'],
+      [6, 7, 3, 1, 'timber'],
+      [6, 8, 1, 1, 'tree'],
+      [2, 5, 1, 1, 'rock'],
+      [-2, 3, 1, 1, 'rock'],
     ],
     sites: [
       exit('toVillage', '鳴風高地', 0, 9, 'ridge'),
-      at('organ', '四音風琴', -3, 3, 'gong'),
-      at('flute', '無聲風笛', 7, 1, 'note'),
-      at('galeLight', '岬角星燈', 3, 3, 'lamp'),
-      at('gale', '迴音鳴鷲', 0, -4, 'echo-rook'),
-      at('reply', '風中的回信', -3, -7, 'note'),
+      at('organ', '四音風琴', -6, 4, 'gong'),
+      at('flute', '無聲風笛', 6, 4, 'note'),
+      at('windValve', '檢修道洩壓閥', 8, 4, 'wheel'),
+      {
+        ...at('capeLog', '末班巡燈簿', 6, 1, 'detail'),
+        detail: {
+          model: 'book',
+          text: '七年前，暴雪。兩人一班，一人踏風箱，一人按鍵。末頁只有一行小字：「叔叔下山了。我拿兩塊磚頭壓住踏板，也能替大家引路。」',
+        },
+      },
+      at('cliffFlock', '啄繩的逐風鴉', -8, 2, 'raven'),
+      at('capeKit', '吊索班的藥箱', -9, 1, 'box'),
+      at('galeLight', '岬角星燈', 2, 2, 'lamp'),
+      at('gale', '迴音鳴鷲', 0, -5, 'echo-rook'),
+      at('reply', '風中的回信', 1, -7, 'note'),
       exit('toStacks', '不眠書庫', 0, -9, 'stacks'),
     ],
   },
@@ -545,31 +695,53 @@ export const maps: Record<MapId, MapDefinition> = {
     inside: true,
     entry: cell(0, 6),
     solids: [
-      [-6.5, -8, 8, 1, 'shelf'],
-      [6.5, -8, 8, 1, 'shelf'],
-      [-5, 2, 1, 7, 'shelf'],
-      [5, 2, 1, 7, 'shelf'],
-      [0, -2, 5, 1, 'counter'],
-      [-8, 1, 3, 3, 'reading'],
-      [8, 3, 3, 3, 'reading'],
-      [8, -3, 3, 1, 'counter'],
-      [-6, -6, 5, 1, 'drawers'],
-      [-7, 7, 5, 1, 'drawers'],
-      [8, -6, 3, 1, 'luggage'],
-      [4, -5, 1, 3, 'cart'],
-      [-3, 1, 1, 3, 'cart'],
-      [6, 7, 3, 1, 'cart'],
-      [10, 7, 1, 1, 'plant'],
-      [-10, -5, 1, 1, 'plant'],
+      // Return counter and left-luggage area, with room to queue from either side.
+      [0, 5, 3, 1, 'counter'],
+      [-6, 7, 5, 1, 'drawers'],
+      [-10, 7, 1, 1, 'plant'],
+      [8, 6, 3, 1, 'counter'],
+      [10, 4, 1, 3, 'bottles'],
+      [4, 7, 3, 1, 'luggage'],
+      // Reading room and the row of sleeping nightmares.
+      [-8, 2, 3, 3, 'reading'],
+      [-5, 0, 1, 5, 'shelf'],
+      [-8, -1, 3, 1, 'bench'],
+      [-3, 0, 1, 3, 'cart'],
+      // Bindery. The two east shelves share a sliding service hatch.
+      [5, -1, 1, 5, 'shelf'],
+      [5, 4, 1, 3, 'shelf'],
+      [8, 1, 3, 1, 'tools', 'brush', 'fabric', 'type'],
+      [8, -4, 3, 3, 'press'],
+      [8, -7, 5, 1, 'drying'],
+      [3, -1, 1, 3, 'cart'],
+      // Sealed records, flood damage and the catalogue gallery.
+      [-6, -8, 9, 1, 'shelf'],
+      [6, -8, 9, 1, 'shelf'],
+      [-5, -5, 1, 3, 'shelf'],
+      [-8, -7, 3, 1, 'mail'],
+      [-3, -5, 1, 3, 'mail'],
+      [3, -5, 1, 3, 'mail'],
+      [-10, 0, 1, 1, 'plant'],
     ],
     sites: [
       exit('toCape', '風琴岬', 0, 8, 'pipes'),
-      at('inkLight', '閱覽星燈', 3, 6, 'lamp'),
-      at('scholar', '保管員芙蕾', 0, 1, 'frey'),
-      at('borrower', '忘了名字的讀者', -8, 3, 'archive-reader-3'),
-      at('recipe', '沾著麵粉的紙', 8, 5, 'note'),
-      at('inkMarket', '書庫商人', 8, -4, 'merchant'),
-      at('spill', '洇墨怪', -7, -4, 'wisp'),
+      at('inkLight', '閱覽星燈', 2, 6, 'lamp'),
+      at('scholar', '保管員芙蕾', 0, 4, 'frey'),
+      at('coatReader', '等人來領傘的寄存者', -9, 5, 'archive-reader-1'),
+      at('borrower', '忘了名字的讀者', -8, 4, 'archive-reader-3'),
+      at('binder', '晾書的學徒', 8, -1, 'apprentice'),
+      at('recipe', '沾著麵粉的紙', 8, 2, 'note'),
+      at('inkMarket', '書庫商人', 8, 5, 'archive-reader-2'),
+      at('shelfLatch', '送書架手輪', 6, 2, 'wheel'),
+      at('spill', '洇墨怪', -8, -4, 'inkblot'),
+      at('inkCase', '防潮鐵匣', -9, -6, 'box'),
+      {
+        ...at('nightCard', '第十三號寄存牌', -5, 3, 'detail'),
+        detail: {
+          model: 'board',
+          text: '「噩夢，寄存七夜。」每過一夜就要換一張牌。最底下那張已經泛黃，昨夜換上的新牌，筆跡還是一模一樣。',
+        },
+      },
       at('catalog', '錯頁索引', 0, -5, 'note'),
       exit('toVault', '白頁密室', 0, -8, 'vault'),
     ],
@@ -584,24 +756,47 @@ export const maps: Record<MapId, MapDefinition> = {
     entry: cell(0, 6),
     solids: [
       [-5.5, -8, 6, 1, 'mail'],
-      [5.5, -8, 6, 1, 'mail'],
-      [-6, -3, 1, 5, 'drawers'],
-      [6, -3, 1, 5, 'drawers'],
-      [0, 2, 3, 3, 'desk'],
+      [5.5, -8, 6, 1, 'drawers'],
+      [-4, -3.5, 1, 6, 'shelf'],
+      [4, -3.5, 1, 6, 'shelf'],
+      [-3, 0, 3, 1, 'mail'],
+      [3, 0, 3, 1, 'mail'],
+      [-8, -3, 1, 5, 'drawers'],
+      [-7, -6, 3, 1, 'cart'],
+      [8, -2, 1, 3, 'mail'],
+      [7, -7, 3, 1, 'mail'],
       [-5, 2, 5, 1, 'drying'],
+      [-7, 5, 3, 3, 'desk'],
+      [-4, 7, 3, 1, 'cart'],
       [6, 2, 3, 1, 'counter'],
-      [-5, 7, 5, 1, 'mail'],
-      [5, 7, 5, 1, 'mail'],
-      [-3, -5, 1, 3, 'cart'],
-      [8, -3, 1, 3, 'cart'],
+      [8, 5, 1, 3, 'drawers'],
+      [4, 7, 3, 1, 'bench'],
+      [7, 7, 1, 1, 'plant'],
     ],
     sites: [
       exit('library', '不眠書庫', 0, 8, 'stacks'),
+      {
+        ...at('nightLog', '驗紙房交班簿', -3, 5, 'detail'),
+        detail: {
+          model: 'book',
+          text: '「夜班，換燈油。無字的那張留在透光臺，別收。」底下七年都蓋著同一枚日期章。最後一行是用筆尾壓的，紙背摸得到一個「翻」字。',
+        },
+      },
       at('proof', '無字的證詞', -4, 4, 'note'),
-      at('flour', '第七本食譜', 7, 3, 'note'),
-      at('vaultLight', '白頁星燈', 3, 2, 'lamp'),
-      at('pagekeeper', '白頁典守', 0, -2, 'pagekeeper'),
-      at('ledger', '洛恩的借書卡', 3, -5, 'note'),
+      at('flour', '第七本食譜', 5, 4, 'note'),
+      at('vaultLight', '白頁星燈', 2, 2, 'lamp'),
+      at('bookMoths', '蠹紙蛾群', -6, -3, 'moth'),
+      at('waxKit', '封蠟急救匣', -6, -5, 'box'),
+      at('blind', '暗房捲簾手輪', 5, -3, 'wheel'),
+      {
+        ...at('nightLetter', '未寄出的第七封信', 6, -5, 'detail'),
+        detail: {
+          model: 'paper',
+          text: '七個信封都寫著「明早交給洛恩」。透過燈看，前六封的字一筆不差。第七封只多了一句小字。「今天我學會在鐘響以前，把信塞進門縫。」門縫裡還夾著半截藍線。',
+        },
+      },
+      at('pagekeeper', '白頁典守', 0, -3, 'pagekeeper'),
+      at('ledger', '洛恩的借書卡', 2, -7, 'note'),
       exit('toDial', '月蝕迴廊', 0, -8, 'dial'),
     ],
   },
@@ -618,14 +813,45 @@ export const maps: Record<MapId, MapDefinition> = {
       [7, 6, 3, 3, 'tower'],
       [-7, -7, 3, 3, 'tower'],
       [7, -7, 3, 3, 'tower'],
+      [-4, 8, 3, 1, 'tools', 'glove', 'fabric', 'jar'],
+      [4, 8, 3, 1, 'bench'],
+      [9, 6, 1, 3, 'tools', 'loaf', 'cup', 'cup'],
+      [-9, 6, 1, 3, 'luggage'],
+      [-10, 0, 1, 3, 'bench'],
+      [10, 0, 1, 3, 'tools', 'map', 'brush', 'bag'],
+      [-4, -6, 3, 1, 'tools', 'map', 'book', 'jar'],
+      [4, -6, 3, 1, 'tools', 'brush', 'map', 'book'],
     ],
     sites: [
       exit('backVault', '白頁密室', 0, 10, 'vault'),
-      at('oath', '門前的騎士', 0, 5, 'past-loren'),
+      at('oath', '門前的騎士', 0, 6, 'past-loren'),
+      at('watchRoll', '東塔交班表', 4, 6, 'note'),
       at('dialLight', '殘月星燈', 2, 3, 'lamp'),
-      at('remnant', '誓約殘影', -6, 0, 'oath-echo'),
-      at('skyCache', '觀星者的箱子', 8, 0, 'box'),
-      at('orrery', '連星盤', 0, -4, 'gong'),
+      at('remnant', '誓約殘影', -7, 0, 'oath-echo'),
+      {
+        ...at('oldGrip', '纏布的舊鐘索', -9, -1, 'detail'),
+        detail: {
+          model: 'glove',
+          text: '鐘索上纏了七層布。最裡面一層繡著兩個人的名字，往外每一層，都只有右手握過的地方磨出了洞。金砂還在從洞裡漏下來。',
+        },
+      },
+      at('starCrows', '銜星鴉群', 7, 0, 'raven'),
+      at('skyCache', '觀星者的箱子', 9, 1, 'box'),
+      {
+        ...at('northSight', '西臺校準尺', -4, -5, 'detail'),
+        detail: {
+          model: 'compass',
+          text: '「以鐘塔為北，順時針數星。」尺背留著師傅的批註。「你撥第一顆，第五顆也會暗。別再跑去東臺換燈芯了。」',
+        },
+      },
+      {
+        ...at('pinChart', '東臺透光星圖', 4, -5, 'detail'),
+        detail: {
+          model: 'map',
+          text: '學徒把星圖折成五角，第三顆剛好壓在折痕下。「若只有第三顆不亮，先碰夾著北線的第一和第五顆，再把折痕撫平。」旁邊畫著一隻偷走銅扣的烏鴉。',
+        },
+      },
+      at('orrery', '連星盤', 0, -6, 'gong'),
       exit('toSpire', '月蝕鐘塔', 0, -10, 'spire'),
     ],
   },
@@ -638,17 +864,47 @@ export const maps: Record<MapId, MapDefinition> = {
     inside: false,
     entry: cell(0, 9),
     solids: [
-      [-5, 5, 2, 3, 'rock'],
-      [5, 5, 2, 3, 'rock'],
-      [-5, -7, 2, 2, 'rock'],
-      [5, -7, 2, 2, 'rock'],
+      [-3, 5, 3, 1, 'bench'],
+      [-5, 6, 1, 3, 'bench'],
+      [-4, 9, 3, 1, 'tools', 'loaf', 'cup', 'cup'],
+      [-8, 7, 1, 3, 'timber'],
+      [5, 5, 3, 1, 'tools', 'glove', 'jar', 'brush'],
+      [7, 8, 3, 1, 'luggage'],
+      [3, 9, 3, 1, 'bench'],
+      [-3, -9, 1, 3, 'bench'],
+      [3, -9, 1, 3, 'bench'],
     ],
     sites: [
       exit('backDial', '月蝕迴廊', 0, 10, 'dial'),
-      at('lastFire', '最後的營火', -2, 6, 'note'),
-      at('spireLight', '拂曉星燈', 3, 4, 'lamp'),
-      at('eclipse', '無光的守鐘人', 0, -2, 'eclipse'),
-      at('sunrise', '第十三盞燈', 0, -8, 'lamp'),
+      at('lastFire', '最後的營火', -3, 7, 'note'),
+      at('spireLight', '拂曉星燈', 3, 6, 'lamp'),
+      {
+        ...at('towerLog', '守鐘人交班簿', 5, 7, 'detail'),
+        detail: {
+          model: 'book',
+          text: '「西廊守十一，東廊守十二。兩邊的止爪都鬆開，吊籃就會把備藥送到中階右側。」七年前起，交班簿上的兩欄都換成了同一個人的筆跡。',
+        },
+      },
+      {
+        ...at('strikeGuide', '磨損的練習鐘', -7, 2, 'detail'),
+        detail: {
+          model: 'bell',
+          text: '學徒把三句口訣刻在鐘架內側。「看鐘縫認弱點，見紅光就破盾，來不及便護住自己。」最後一行刻得特別深。「鐘面裂開後，別照舊譜敲。」',
+        },
+      },
+      at('westPawl', '十一響止爪', -7, -1, 'wheel'),
+      at('oilSlimes', '噬油泥群', 7, 1, 'mud'),
+      at('eastPawl', '十二響止爪', 7, -1, 'wheel'),
+      at('relayKit', '輪班備藥吊籃', 2, 4, 'box'),
+      at('eclipse', '無光的守鐘人', 0, -1, 'eclipse'),
+      {
+        ...at('firstSign', '鐘座上的第一個名字', -2, -8, 'detail'),
+        detail: {
+          model: 'paper',
+          text: '銅座底下壓著建塔那年的簽收單。第一行只畫了一扇窗，第二行是掌印。紙邊有兩個人的字，一人寫「我來」，另一人接著寫「換我」。',
+        },
+      },
+      at('sunrise', '第十三盞燈', 0, -9, 'lamp'),
     ],
   },
   ...districts,
@@ -701,13 +957,18 @@ export const steps = (id: MapId) => id === 'square' || id === 'trail' || id === 
 export const stairLane = (id: MapId, x: number, flags: string[] = []) =>
   id === 'trail'
     ? Math.abs(x) <= 1 || (x === 10 && flags.includes('box2'))
-    : Math.abs(x) <= 2 || (id === 'square' && x === -12);
+    : id === 'ridge'
+      ? Math.abs(x) <= 1 || x === 8 || x === 9
+      : Math.abs(x) <= 2 || (id === 'square' && x === -12);
 export const landing = (id: MapId, x: number, z: number) =>
   z === -6 && x <= -3 && ((id === 'square' && x >= -8) || (id === 'ridge' && x >= -7));
 export const pier = (id: MapId, x: number, z: number) =>
-  (id === 'locks' && Math.abs(x) === 7 && (z === -3 || z === -4)) ||
-  (z === -3 && (x === -10 ? id === 'reach3' || id === 'reach27' : x === 10 && id === 'reach9'));
+  z === -3 && x === -10 && (id === 'reach3' || id === 'reach27');
 export function height(id: MapId, p: Cell) {
+  if (id === 'spire') return spireHeight(p.z);
+  if (id === 'dial') return dialHeight(p.z);
+  if (id === 'vault') return p.z < 0 ? 0.8 : p.z === 0 ? 0.4 : 0;
+  if (id === 'pipes') return capeHeight(p.z);
   if (id === 'trail' && p.x >= 5 && p.x <= 9 && p.z <= -2) return p.z <= -4 ? 1.8 : (-1 - p.z) * 0.6;
   if (landing(id, p.x, p.z)) return 1.8;
   if (id === 'glen' && p.layer) return Math.max(0, Math.min(3.2, (8 - Math.abs(p.x)) * 0.82));
@@ -715,6 +976,17 @@ export function height(id: MapId, p: Cell) {
   return 0;
 }
 export const riverbed = (x: number, z: number) => x >= -14 && x <= -12 && z >= -4 && z < 4;
+// Half-width of the causeway, octagonal guard platform and north lookout.
+export function archWidth(z: number) {
+  if (z < -10) return -1;
+  const ring = Math.abs(z + 6);
+  return ring <= 1 ? 3 : ring === 2 ? 2 : 1;
+}
+const streetWater = [marketWater,hornWater,nurseryWater,rainWater,whaleWater,dykeWater,coalWater,baggageWater,mintWater,switchGap,waitingGap,freightGap];
+export function streetIndex(id: MapId) {
+  const n = id.startsWith('reach') ? Number(id.slice(5)) : -1;
+  return n >= 0 && n < streetWater.length ? n : -1;
+}
 export function water(id: MapId, x: number, z: number, flags: string[] = []) {
   if (id === 'trail') {
     const bank = x < -5 ? 6 : x > 4 ? 8 : 7;
@@ -732,6 +1004,19 @@ export function water(id: MapId, x: number, z: number, flags: string[] = []) {
     const south = x > 9 || x < -5 ? 1 : x === 0 || x === 1 ? 3 : 2;
     return z >= north && z <= south;
   }
+  if (id === 'arch') {
+    if (z <= 0) return Math.abs(x) > archWidth(z);
+    return (z === 1 && (x < -7 || x > 8 || x === 3 || x === 4)) || (z === 2 && (x < -8 || x > 9));
+  }
+  if (id === 'spire') return spireGap(x, z, flags);
+  if (id === 'dial') return dialGap(x, z, flags);
+  if (id === 'pipes') return capeGap(x, z, flags);
+  if (id === 'ridge') return ridgeWater(x, z, flags);
+  if (id === 'station') return stationWater(x, z);
+  if (id === 'locks') return lockWater(x, z, flags);
+  if (id === 'quay') return quayWater(x, z, flags);
+  const street = streetIndex(id);
+  if (street >= 0) return streetWater[street](x,z,flags);
   if (pier(id, x, z)) return false;
   if (id.startsWith('reach')) {
     const n = Number(id.slice(5));
@@ -739,13 +1024,7 @@ export function water(id: MapId, x: number, z: number, flags: string[] = []) {
   }
   return (
     (id === 'square' && riverbed(x, z) && !flags.includes('weir')) ||
-    (id === 'square' && Math.abs(x + 10) <= 1 && Math.abs(z - 5) > 1) ||
-    (id === 'arch' && z <= -2 && z >= -8 && Math.abs(x) > 2) ||
-    (id === 'quay' && (Math.abs(x) > 11 || (Math.abs(x) >= 3 && Math.abs(x) <= 4 && z !== 1 && z !== -5))) ||
-    (id === 'locks' && (Math.abs(z) <= 1 || z < -2) && Math.abs(x) > 1 && z !== -7) ||
-    (id === 'pipes' && z < 0 && Math.abs(x) >= 4 && z > -7) ||
-    (id === 'dial' && Math.abs(x) >= 3 && Math.abs(z) >= 2 && Math.abs(z) < 5) ||
-    (id === 'spire' && Math.abs(x) >= 3 && Math.abs(z) < 4)
+    (id === 'square' && Math.abs(x + 10) <= 1 && Math.abs(z - 5) > 1)
   );
 }
 export const yardTypes = new Set<Structure[4]>([
@@ -780,12 +1059,38 @@ export function open(id: MapId, p: Cell, flags: string[] = []) {
   if (water(id, x, z, flags) || (!m.inside && Math.abs(x) + Math.abs(z) > m.w + m.d - 3)) return false;
   if (steps(id) && z < -4 && z > -7 && !stairLane(id, x, flags) && !landing(id, x, z)) return false;
   if (id === 'square' && x < -11 && z < 4 && !flags.includes('weir')) return false;
-  if (id === 'locks' && z <= 0 && !flags.includes('sluice')) return false;
+  if (id === 'spire') {
+    if (Math.abs(x) <= 4 && z <= 2 && !flags.includes('lastFire')) return false;
+    if (z <= -7 && !flags.includes('eclipse')) return false;
+  }
+  if (id === 'dial' && x <= -5 && Math.abs(z) <= 2 && !westOpen(flags)) return false;
+  if (id === 'vault') {
+    if (x >= 4 && z <= -4 && !flags.includes('blind')) return false;
+    if (Math.abs(x) <= 3 && z <= 0 && !flags.includes('proof')) return false;
+    if (Math.abs(x) <= 3 && z <= -6 && !flags.includes('pagekeeper')) return false;
+    if (x === 0 && z === -8 && !flags.includes('ledger')) return false;
+  }
+  if (id === 'stacks') {
+    if (z === -8 && !flags.includes('catalog')) return false;
+    if (x === 5 && z === 2 && !flags.includes('shelfLatch')) return false;
+  }
+  if (id === 'train') {
+    if (x === -18 && Math.abs(z) === 3) return false;
+    const gate = trainGate(x);
+    if ((gate && !flags.includes(gate)) || (gangways.includes(x) && Math.abs(z) > 1)) return false;
+  }
+  if (id === 'station' && z === -2 && !crossing(x, flags.includes('shunt'))) return false;
+  if (id === 'pipes' && z <= 0 && (!flags.includes('organ') || (z <= -7 && !flags.includes('gale'))))
+    return false;
+  if (id === 'locks' && z <= 0 && (!flags.includes('sluice') || (z <= -7 && !flags.includes('warden'))))
+    return false;
+  if (id === 'arch' && z === 0 && !flags.includes('lift') && !flags.includes('seal')) return false;
   if (id === 'arch' && z < 0 && !flags.includes('seal')) return false;
   if (id === 'arch' && z < -6 && !flags.includes('guardian')) return false;
   return !m.solids.some((s) => occupies(s, x, z));
 }
-export const interactionRange = (p: Site) => (p.id === 'host' || p.id === 'inkMarket' ? 2 : 1.45);
+export const interactionRange = (p: Site) =>
+  p.id === 'host' || p.id === 'inkMarket' || p.id === 'scholar' ? 2 : 1.45;
 
 export function neighbor(id: MapId, p: Cell, dx: number, dz: number, flags: string[]) {
   const x = p.x + dx,
@@ -873,7 +1178,65 @@ export function relocateFurnishedPosition(
     p.map === 'glen' &&
     Math.abs(p.x) + Math.abs(p.z) <= m.w + m.d - 3 &&
     (Math.abs(p.z) !== 1 || p.x === -4 || (p.x === -2 && flags.includes('shortcut')) || Math.abs(p.x) === 8);
+  // Only migrate positions the old bridge allowed at the same story progress.
+  const arch =
+    p.map === 'arch' &&
+    Math.abs(p.x) + Math.abs(p.z) <= m.w + m.d - 3 &&
+    (p.z >= 0 || flags.includes('seal')) &&
+    (p.z >= -6 || flags.includes('guardian')) &&
+    (p.z > -2 || p.z < -8 || Math.abs(p.x) <= 2);
+  // Two narrow channels with crossings at 1 and -5 in the original water district.
+  const quay =
+    p.map === 'quay' &&
+    Math.abs(p.x) <= 11 &&
+    Math.abs(p.x) + Math.abs(p.z) <= m.w + m.d - 3 &&
+    (Math.abs(p.x) < 3 || Math.abs(p.x) > 4 || p.z === 1 || p.z === -5);
+  // The former north catwalk and two tower landings could be reached before the battle.
+  const locks =
+    p.map === 'locks' &&
+    Math.abs(p.x) + Math.abs(p.z) <= 18 &&
+    (p.z > 0 || flags.includes('sluice')) &&
+    (Math.abs(p.x) <= 1 ||
+      p.z === -7 ||
+      p.z === -2 ||
+      p.z >= 2 ||
+      (Math.abs(p.x) === 7 && (p.z === -3 || p.z === -4)));
+  // The former cape had no gates. Old positions beyond a closed gate need a safe landing below it.
+  const cape =
+    p.map === 'pipes' && Math.abs(p.x) + Math.abs(p.z) <= 17 && (p.z >= 0 || p.z <= -7 || Math.abs(p.x) <= 3);
+  // Old saves can be standing on the former flat causeways, but never in a tower or canal.
+  const spire =
+    p.map === 'spire' &&
+    Math.abs(p.x) + Math.abs(p.z) <= 17 &&
+    (Math.abs(p.x) < 3 || Math.abs(p.z) >= 4) &&
+    !(Math.abs(Math.abs(p.x) - 5) <= 1 && (Math.abs(p.z - 5) <= 1 || Math.abs(p.z + 7) <= 1));
+  const dial =
+    p.map === 'dial' &&
+    Math.abs(p.x) + Math.abs(p.z) <= 19 &&
+    !(Math.abs(p.x) >= 3 && Math.abs(p.z) >= 2 && Math.abs(p.z) < 5) &&
+    !m.solids.some((s) => s[4] === 'tower' && occupies(s, p.x, p.z));
+  // The refitted streets originally used standard canals.
+  const district = streetIndex(p.map);
+  const oldDock = district >= 0 && Math.abs(p.x) + Math.abs(p.z) <= 20 &&
+    !channel(district, p.x, p.z, flags.includes(bridges[district])) &&
+    // The new lighthouse replaces open ground. The old headland rock was farther east.
+    (district === 4 ? Math.abs(p.x - 10) > 1 || Math.abs(p.z - 4) > 1
+      : !m.solids.some(s => (s[4] === 'tower' || s[4] === 'house') && occupies(s, p.x, p.z)));
+  const refitted =
+    (p.map === 'station' ||
+      (p.map === 'ridge' &&
+        ((p.z !== -5 && p.z !== -6) || Math.abs(p.x) <= 2 || landing(p.map, p.x, p.z)))) &&
+    Math.abs(p.x) + Math.abs(p.z) <= m.w + m.d - 3 &&
+    !m.solids.some((s) => (s[4] === 'house' || s[4] === 'tower') && occupies(s, p.x, p.z));
   if (
+    !oldDock &&
+    !spire &&
+    !dial &&
+    !cape &&
+    !refitted &&
+    !locks &&
+    !quay &&
+    !arch &&
     !glen &&
     !trail &&
     !displaced &&
@@ -885,12 +1248,14 @@ export function relocateFurnishedPosition(
     nearest: Cell | undefined;
   for (let z = -m.d; z <= m.d; z++)
     for (let x = -m.w; x <= m.w; x++) {
-      const q = cell(x, z),
-        dist = distance(p, q);
+      const q = cell(x, z);
+      // Keep old lookout saves at the water's edge instead of moving them back into the arena.
+      const dist = arch && p.z < 0 ? Math.abs(p.z - z) * (2 * m.w + 1) + Math.abs(p.x - x) : distance(p, q);
       if (
         dist < best &&
+        (!spire || flags.includes('eclipse') || (z >= 3 && Math.abs(x) <= 2)) &&
         open(p.map, q, flags) &&
-        (trail || height(p.map, q) === height(p.map, p)) &&
+        (trail || cape || spire || dial || p.map === 'vault' || height(p.map, q) === height(p.map, p)) &&
         !occupied.some((s) => distance(q, s) === 0)
       ) {
         nearest = q;
@@ -905,7 +1270,60 @@ export function readLayout(raw: string, recover = false): LayoutV2 {
   if (l?.version !== 2 || !l.placements || typeof l.placements !== 'object' || Array.isArray(l.placements))
     throw Error('地圖版本錯誤');
   const placements: LayoutV2['placements'] = {};
-  const unlocked = ['seal', 'weir', 'guardian', 'shortcut', 'sluice'];
+  const unlocked = [
+    'seal',
+    'weir',
+    'guardian',
+    'shortcut',
+    'sluice',
+    'warden',
+    'tell5',
+    'shunt',
+    'organ',
+    'gale',
+    'catalog',
+    'proof',
+    'pagekeeper',
+    'ledger',
+    'blind',
+    'tell29',
+    'remnant',
+    'skyCache',
+    'orrery',
+    'lastFire',
+    'eclipse',
+    'westPawl',
+    'eastPawl',
+    ...trainFlags,
+  ];
+  const coachFlags = (id: string) => {
+    const gate = trainGate(maps.train.sites.find((s) => s.id === id)!.x);
+    return gate ? trainFlags.slice(0, trainFlags.indexOf(gate) + 1) : [];
+  };
+  const archFlags = (id: string) => (id === 'memory' ? unlocked : id === 'guardian' ? ['seal'] : []);
+  const spireFlags = (id: string) => {
+    if (id === 'sunrise' || id === 'firstSign') return ['lastFire', 'eclipse'];
+    return id === 'eclipse' ? ['lastFire'] : [];
+  };
+  const dialFlags = (id: string) => {
+    if (id === 'remnant' || id === 'oldGrip') return ['tell29'];
+    if (id === 'orrery') return ['remnant'];
+    return id === 'toSpire' ? ['remnant', 'orrery'] : [];
+  };
+  const vaultFlags = (id: string) => {
+    if (id === 'nightLetter') return ['blind'];
+    if (id === 'pagekeeper') return ['proof'];
+    if (id === 'ledger') return ['proof', 'pagekeeper'];
+    return id === 'toDial' ? ['proof', 'pagekeeper', 'ledger'] : [];
+  };
+  const capeFlags = (id: string) =>
+    id === 'reply' || id === 'toStacks' ? unlocked : id === 'gale' ? ['organ'] : [];
+  const lockFlags = (id: string) =>
+    id === 'roster' || id === 'toStation'
+      ? unlocked
+      : id === 'warden' || id.startsWith('enter-')
+        ? ['sluice']
+        : [];
   for (const [id, p] of Object.entries(l.placements) as [string, WorldPosition][]) {
     if (
       !p ||
@@ -919,12 +1337,65 @@ export function readLayout(raw: string, recover = false): LayoutV2 {
       const occupied = points.map((s) => l.placements[s.id] ?? s);
       const displaced = points.some(
         (s) =>
-          (s.id.startsWith('enter-') || p.map === 'glen' || p.map === 'trail' || p.map === 'square') &&
+          (s.id.startsWith('enter-') ||
+            (p.map === 'quay' && s.id !== 'embark0') ||
+            (p.map === 'station' && s.id !== 'embark1') ||
+            (p.map === 'ridge' && s.id !== 'embark2') ||
+            streetIndex(p.map) >= 0 ||
+            p.map === 'vault' ||
+            p.map === 'spire' ||
+            (p.map === 'dial' && s.id !== 'embark4') ||
+            (p.map === 'stacks' && s.id !== 'embark3') ||
+            p.map === 'pipes' ||
+            p.map === 'train' ||
+            p.map === 'locks' ||
+            p.map === 'arch' ||
+            p.map === 'glen' ||
+            p.map === 'trail' ||
+            p.map === 'square') &&
           !l.placements[s.id] &&
           distance(s, p) === 0,
       );
-      if (!open(p.map, p, unlocked) || displaced)
-        relocateFurnishedPosition(p, occupied, displaced, p.map === 'glen' ? ['shortcut'] : []);
+      const flags =
+        p.map === 'spire'
+          ? spireFlags(id)
+          : p.map === 'dial'
+            ? dialFlags(id)
+            : p.map === 'vault'
+              ? vaultFlags(id)
+              : p.map === 'stacks'
+                ? id === 'toVault'
+                  ? unlocked
+                  : []
+                : p.map === 'pipes'
+                  ? capeFlags(id)
+                  : p.map === 'train'
+                    ? coachFlags(id)
+                    : p.map === 'locks'
+                      ? lockFlags(id)
+                      : p.map === 'arch'
+                        ? archFlags(id)
+                        : p.map === 'reach5' || p.map === 'station' || (p.map === 'quay' && id !== 'chalk')
+                          ? []
+                          : unlocked;
+      if (!open(p.map, p, flags) || displaced)
+        relocateFurnishedPosition(
+          p,
+          occupied,
+          displaced,
+          p.map === 'spire' ||
+            p.map === 'dial' ||
+            p.map === 'vault' ||
+            p.map === 'stacks' ||
+            p.map === 'pipes' ||
+            p.map === 'train' ||
+            p.map === 'arch' ||
+            p.map === 'glen' ||
+            p.map === 'quay' ||
+            p.map === 'locks'
+            ? flags
+            : [],
+        );
     }
     if (!open(p.map, p, unlocked)) throw Error('位置無效 ' + id);
     placements[id] = pos(p.map, p);
@@ -943,15 +1414,23 @@ export function readLayout(raw: string, recover = false): LayoutV2 {
     const seen = new Set<string>();
     for (const s of sites(layout, id)) {
       const flags =
-        id === 'locks' && (['warden', 'roster', 'toStation'].includes(s.id) || s.id.startsWith('enter-'))
-          ? unlocked
-          : id === 'arch' && s.id !== 'memory'
-            ? s.id === 'guardian'
-              ? ['seal']
-              : []
-            : ['bank', 'memory'].includes(s.id)
-              ? unlocked
-              : [];
+        id === 'spire'
+          ? spireFlags(s.id)
+          : id === 'dial'
+            ? dialFlags(s.id)
+            : id === 'vault'
+              ? vaultFlags(s.id)
+              : id === 'pipes'
+                ? capeFlags(s.id)
+                : id === 'train'
+                  ? coachFlags(s.id)
+                  : id === 'locks'
+                    ? lockFlags(s.id)
+                    : id === 'arch'
+                      ? archFlags(s.id)
+                      : s.id === 'toVault' || s.id === 'bank' || s.id === 'chalk'
+                        ? unlocked
+                        : [];
       if (
         !open(id, s, flags) ||
         seen.has(key(s)) ||

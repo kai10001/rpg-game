@@ -7,12 +7,12 @@ const palettes = {
   frey: ['#462759', '#6a4682', '#b080be', '#72518a', '#b191c1', '#ffe4f8', '#ffe9bb'],
 };
 export function castFrame(id: string, frame: number, dir: number) {
-  if (!Object.hasOwn(palettes, id)) return;
+  if (id !== 'brine' && id !== 'mud' && id !== 'warden' && id !== 'signal' && id !== 'railkeeper' && id !== 'inkblot' && id !== 'frostback' && id !== 'wirebeast' && !Object.hasOwn(palettes, id)) return;
   const c = document.createElement('canvas');
   c.width = 52;
   c.height = 64;
   const g = c.getContext('2d')!;
-  const [shade, coat, edge, hair, locks, light, scarf] = palettes[id as keyof typeof palettes];
+  const [shade, coat, edge, hair, locks, light, scarf] = palettes[id as keyof typeof palettes] ?? [];
   const hunter = id === 'sefi',
     engineer = id === 'ido',
     porter = id === 'keel',
@@ -44,6 +44,230 @@ export function castFrame(id: string, frame: number, dir: number) {
   const stitch = (x: number, y: number, dx: number, dy: number, l: number, color: string, w = 2) => {
     for (let i = 0; i < l; i++) rect(Math.round(x + i * dx), Math.round(y + i * dy), w, w, color);
   };
+  if (id === 'inkblot') {
+    const y = swing ? -5 : 0, purple = '#4c3667', glint = '#9eeaff';
+    oval(26,56,22,4,dark);
+    for (const s of [-1,1]) {
+      const x = 26+s*14;
+      stitch(x,47+y,s*.45,-1,16,dark,4);
+      oval(x+s*8,25+y,2,3,purple);
+      oval(x+s*4,16+y,1,2,glint);
+      for (let i=0;i<12;i++) {
+        const u=25+s*i, v=23+y-Math.floor(i*.55);
+        rect(u,v,2,17,cream);
+        if(i>2&&i<10) for(const j of [4,7,10]) rect(u,v+j,2,1,purple);
+      }
+    }
+    oval(26,44+y,16,10,dark);
+    oval(26,39+y,13,10,purple);
+    oval(26,42+y,11,6,dark);
+    for(const x of [20,29])rect(x,39+y,3,swing?6:4,glint);
+    rect(24,19+y,3,12,gold);
+    rect(28,23+y,2,12,'#db435b');
+    return c;
+  }
+  if (id === 'frostback' || id === 'wirebeast') {
+    const wire=id==='wirebeast';
+    const [navy,fur,ice,white]=wire ? ['#402b3a','#805042','#e88e43','#ffd690'] : ['#263856','#809cb4','#bcf4fb','#eef9fc'];
+    const y=swing?3:0;
+    for(const x of [9,16,31,39]){
+      rect(x,40,6,17,navy);
+      rect(x+1,43,4,9,fur);
+      rect(x-1,55,8,4,dark);
+    }
+    oval(22,36+y,21,14,dark);
+    oval(22,35+y,20,12,navy);
+    oval(19,31+y,16,10,fur);
+    for(let i=0;i<5;i++){
+      const x=5+i*6,v=y+Math.abs(i-2)*2;
+      stitch(x+4,v+24,-.41,-1,12,navy,5);
+      stitch(x+5,v+24,-.41,-1,11,ice,3);
+      oval(x+4,v+26,5,5,white);
+    }
+    if(wire){
+      for(const x of [8,16,24]){
+        stitch(x,31+y,.27,1,15,dark,4);
+        stitch(x+1,31+y,.27,1,15,'#bfced3',2);
+        rect(x,36+y,6,3,gold);
+      }
+      stitch(1,31+y,.34,-1,14,navy,4);
+      stitch(2,27+y,.34,-1,10,'#ff6744',2);
+    }
+    oval(37,35+y,12,12,dark);
+    oval(37,35+y,11,10,fur);
+    for(const sign of [-1,1]){
+      const x=36+sign*6;
+      stitch(x,28+y,sign*.56,-1,11,navy,4);
+      stitch(x+1,28+y,sign*.56,-1,10,gold,2);
+      rect(x,34+y,5,4,dark);
+      rect(x+1,35+y,3,2,cream);
+    }
+    oval(38,43+y,8,5,white);
+    rect(35,41+y,7,4,navy);
+    return c;
+  }
+  if (id === 'signal') {
+    rect(21,34,10,25,dark);
+    rect(24,34,3,24,'#857367');
+    rect(14,54,24,6,dark);
+    rect(16,54,20,2,gold);
+    rect(11,6,30,38,dark);
+    rect(14,3,24,43,dark);
+    rect(14,6,24,36,'#435064');
+    for (const y of [16,32]) {
+      oval(26,y,9,8,dark);
+      oval(26,y,6,6,y===16?'#ec4931':gold);
+      oval(26,y,4,4,swing?'white':y===16?'#ff8932':cream);
+      rect(23,y-3,3,3,'#ffffff');
+      rect(13,y-9,26,2,'#bd8453');
+    }
+    return c;
+  }
+  if (id === 'railkeeper') {
+    const steel='#425368', rust='#a94932', edge='#93a4a5', y=swing?2:0;
+    for(const k of [-1,1]){
+      const x=26+k*11;
+      oval(x,52,9,8,dark);
+      oval(x,52,6,6,rust);
+      oval(x,52,3,3,gold);
+      rect(x-5,51,11,2,edge);
+      rect(x-3,10,6,17,dark);
+      rect(x-5,9,10,4,dark);
+      rect(x-4,12,8,2,gold);
+      oval(x+2,6,4,2,'#79838f');
+      oval(x-1,3,3,2,'#a9adad');
+    }
+    rect(8,22+y,36,22,dark);
+    rect(10,23+y,32,16,steel);
+    rect(12,16+y,28,16,dark);
+    rect(14,18+y,24,12,steel);
+    rect(9,15+y,34,4,dark);
+    rect(12,16+y,28,2,gold);
+    rect(15,22+y,22,6,dark);
+    for(const k of [-1,1]){
+      rect(22+k*6,23+y,8,3,'#86f6ee');
+      oval(26+k*18,35+y,7,9,dark);
+      oval(26+k*18,35+y,5,7,rust);
+      rect(23+k*18,32+y,6,2,gold);
+    }
+    rect(5,39+y,42,11,dark);
+    rect(7,40+y,38,7,rust);
+    for(let i=0;i<7;i++)rect(10+i*5,42+y,2,5,gold);
+    oval(26,36+y,9,9,dark);
+    oval(26,36+y,7,7,gold);
+    oval(26,36+y,5,5,swing?'#ffffff':cream);
+    rect(9,51,34,2,edge);
+    return c;
+  }
+  if (id === 'mud') {
+    const y = swing ? 27 : 34;
+    for (const k of [-1, 1]) {
+      stitch(24 + 6 * k, y - 9, k * 0.61, -1, 11, '#456345', 3);
+      stitch(24 + 9 * k, y - 16, k * 0.61, -1, 7, '#ca9947', 3);
+      oval(25 + k * 14, y + 9, 7, 10, dark);
+      oval(25 + k * 14, y + 9, 6, 8, '#675244');
+      oval(25 + k * 14, y + 5, 5, 3, '#a4835b');
+    }
+    oval(25, 54, 21, 6, dark);
+    oval(25, 53, 19, 5, '#765548');
+    oval(25, y + 5, 14, 16, dark);
+    oval(25, y + 5, 13, 14, '#604a45');
+    oval(25, y - 3, 12, 6, '#918054');
+    oval(23, y - 7, 9, 4, '#76915b');
+    rect(14, y, 23, 8, dark);
+    for (const k of [-1, 1]) {
+      rect(23 + 6 * k, y + 1, 5, 4, '#93ffe0');
+      stitch(22 + 6 * k, y + 12, k * 1.4, 1, 5, '#9d7d52', 3);
+    }
+    return c;
+  }
+  if (id === 'warden') {
+    const stone = '#537b86',
+      shadow = '#344764',
+      rim = '#9fc7bc',
+      moss = '#83ab61',
+      ice = '#9effff';
+    for (const k of [-1, 1]) {
+      const x = 26 + k * 8;
+      rect(x - 6, 39, 12, 22, dark);
+      rect(x - 5, 40, 10, 19, shadow);
+      rect(x - 5, 46, 10, 7, stone);
+      rect(x - 5, 46, 9, 2, rim);
+      rect(x - 6, 54, 12, 2, gold);
+      rect(x - 7, 57, 14, 4, stone);
+      rect(x - 7, 57, 14, 1, moss);
+      oval(x + k * 4, 30, 8, 10, dark);
+      oval(x + k * 4, 30, 7, 8, stone);
+      rect(x + k * 4 - 5, 23, 10, 3, rim);
+    }
+    rect(14, 18, 24, 26, dark);
+    rect(16, 20, 20, 22, shadow);
+    rect(17, 19, 18, 9, stone);
+    rect(18, 7, 16, 15, dark);
+    rect(20, 8, 12, 12, stone);
+    rect(16, 6, 20, 6, dark);
+    rect(17, 7, 18, 3, rim);
+    rect(17, 6, 10, 3, moss);
+    rect(19, 9, 3, 5, moss);
+    rect(24, 4, 4, 7, gold);
+    rect(20, 13, 12, 4, dark);
+    rect(21, 14, 10, 2, ice);
+    for (let i = 0; i < 3; i++) rect(18 + i * 2, 22 + i * 3, 16 - i * 4, 2, gold);
+    for (const k of [-1, 1]) {
+      const x = 26 + k * 17,
+        y = swing ? 19 : 32;
+      stitch(x - 3, y + 5, -k * 0.43, 1, 38 - y, dark, 7);
+      stitch(x - 2, y + 5, -k * 0.43, 1, 38 - y, stone, 5);
+      oval(x, y + 5, 6, 4, dark);
+      oval(x, y + 4, 5, 3, rim);
+      oval(x, y, 8, 5, dark);
+      oval(x, y, 7, 4, gold);
+      rect(x - 8, y - 4, 16, 5, dark);
+      rect(x - 7, y - 3, 14, 2, swing ? ice : shadow);
+      rect(x - 8, y, 16, 2, cream);
+    }
+    for (let i = 0; i < 4; i++) rect(20 + i * 3, 34, 2, 6, ice);
+    for (const k of [-1, 1]) {
+      rect(24 + k * 8, 45, 4, 2, ice);
+      rect(22 + k * 8, 50, 8, 1, rim);
+      rect(25 + k * 8, 52, 2, 3, dark);
+      stitch(26 + k * 5, 11, k * 0.75, -1, 5, shadow, 1);
+      stitch(25 + k * 10, 20, k, -0.25, 5, moss, 2);
+      rect(25 + k * 14, 21, 2, k === 1 ? 4 : 7, moss);
+      rect(25 + k * 15, 28, 4, 1, shadow);
+      rect(25 + k * 8, 38, 2, 3, gold);
+    }
+    return c;
+  }
+  if (id === 'brine') {
+    for (const k of [-1, 1]) {
+      for (let i = 0; i < 3; i++) {
+        const x = 24 + k * (10 + i * 3),
+          y = 47 - i * 3 + k * foot;
+        stitch(x, y, k, 1.5, 8, dark, 4);
+        stitch(x + 1, y, k, 1.5, 7, '#df7147');
+      }
+      const x = 25 + k * 18,
+        y = swing ? 19 : 31 + k * foot;
+      stitch(x, y, -k * 0.45, 1, 44 - y, dark, 5);
+      stitch(x + 1, y, -k * 0.45, 1, 44 - y, gold, 2);
+      oval(x, y, 7, 9, dark);
+      oval(x, y, 6, 7, '#278b99');
+      rect(x - 5, y - 5, 10, 5, '#7dfff0');
+      rect(x - 2, y - 10, 4, 8, dark);
+    }
+    oval(25, 43, 16, 12, dark);
+    oval(25, 43, 14, 10, '#98394b');
+    oval(25, 40, 14, 8, '#ed7842');
+    oval(25, 36, 9, 3, gold);
+    for (const k of [-1, 1]) {
+      const x = 25 + k * 7;
+      oval(x, 42, 4, 5, dark);
+      rect(x - 1, 39, 3, 5, '#96fff9');
+      rect(x - 1, 48, 3, 2, cream);
+    }
+    return c;
+  }
   for (const k of [-1, 1]) {
     const x = 26 + (side ? k * (2 + foot * 5) : k * 5) + (swing ? k * 3 : 0);
     const y = 59 - (foot === k ? 3 : 0);

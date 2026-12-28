@@ -15,7 +15,7 @@ async (browserPage) => {
     ['shunt', 'station', 0, -2, 'teller', [0, 2, 1]],
     ['organ', 'pipes', -3, 4, 'windNote', [0, 2, 1, 3, 2]],
     ['catalog', 'stacks', 0, -4, 'borrower', [2, 0, 3, 1]],
-    ['orrery', 'dial', 0, -3, 'remnant', [0, 4, 2]],
+    ['orrery', 'dial', 0, -5, 'remnant', [0, 4, 2]],
   ];
   try {
     await page.goto('http://localhost:5173/');

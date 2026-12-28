@@ -16,6 +16,7 @@ import {
 } from './maps';
 import { fronts } from './buildings';
 import { chart } from './panels';
+import { trainFlags } from './train';
 import { fresh } from './state';
 import { button as btn } from '../cover';
 
@@ -26,7 +27,7 @@ let data: LayoutV2 = { version: 2, placements: {} },
   id = 'elder',
   message = '';
 const s = fresh();
-s.flags.push('weir', 'seal', 'shortcut', 'guardian', 'sluice');
+s.flags.push(...trainFlags, 'organ', 'gale', 'catalog', 'proof', 'pagekeeper', 'ledger', 'blind', 'tell29', 'remnant', 'skyCache', 'orrery', 'lastFire', 'eclipse', 'westPawl', 'eastPawl', 'warden', 'tell5', 'weir', 'seal', 'shortcut', 'guardian', 'sluice');
 try {
   data = readLayout(localStorage.getItem(layoutKey) ?? JSON.stringify(data), true);
 } catch {

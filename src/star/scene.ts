@@ -1,3 +1,27 @@
+import { freightFloor, freightYard, freightCrane, freightProp } from './freight';
+import { waitingFloor, waitingHall, waitingSeats, waitingProp } from './waiting';
+import { switchFloor, switchDetails, switchDesk, switchProp } from './switchyard';
+import { mintFloor, mintDetails, mintPress, mintProp } from './mint';
+import { spireFloor, spireHall, spireProp } from './spire';
+import { dialFloor, dialHall, dialProp } from './dial';
+import { vaultHall, vaultProp } from './vault';
+import { stacksHall, stacksProp } from './stacks';
+import { capeFloor, capeWorks, capeProp, capeClouds } from './cape';
+import { ridgeDetails, ridgeFloor, snowPine } from './ridge';
+import { trainDetails, coachProp } from './train';
+import { stationDetails, stationFloor, carOrder, consoleModel } from './station';
+import { lockFloor, lockWorks, tanks } from './locks';
+import { capacity, devices } from './devices';
+import { baggageDetails, baggageFloor, baggagePile, baggageProp } from './baggage';
+import { coalDetails, coalFloor, coalProp } from './coal';
+import { driftwood, dykeDetails, dykeFloor, dykeProp } from './dyke';
+import { whaleDetails, whaleFloor, whaleProp } from './whale';
+import { rainDetails, rainFloor, rainProp, rainRack } from './rain';
+import { nurseryBed, nurseryDetails, nurseryFloor, nurseryProp } from './nursery';
+import { hornDetails, hornFrame, hornFloor, hornProp } from './horn';
+import { marketDetails, marketFloor, marketProp } from './market';
+import { quayFloor, quayDetails, tidalWater } from './quay';
+import { archFloor, archWater, bridge, relief, sealLamp } from './arch';
 import { glenFloor, span, riverWork, winch, lens, ruinGate } from './glen';
 import { lensIds } from './story';
 import { forestDetails, forestFloor } from './forest';
@@ -14,6 +38,7 @@ import * as T from 'three';
 import { pixelTexture, nearestTexture } from '../sprites';
 import {
   maps,
+  streetIndex,
   cell,
   steps,
   stairLane,
@@ -143,6 +168,17 @@ export class Scene {
   friend!: T.Sprite;
   followers: T.Sprite[] = [];
   private footprints: Cell[] = [];
+  private coats: T.Group[] = [];
+  private basin?: T.Group;
+  private bucket?: T.Group;
+  private freightTrain?: T.Group;
+  private shoeBrush?: T.Group;
+  private blueTrunk?: T.Group;
+  private belt?: T.Group;
+  private punch?: T.Group;
+  private prints: T.Group[] = [];
+  private ropeLoop?: T.Group;
+  private shoal?: T.Group;
   private clockwork?: T.Group;
   private propBounds = new Map<string, ReturnType<typeof propModel>>();
   actors = new Map<string, T.Sprite>();
@@ -228,21 +264,44 @@ export class Scene {
     const key = [
       s.location.map,
       s.active.length,
+      s.location.map === 'dial' ? s.boards?.orrery?.join(',') : '',
+      s.location.map === 'stacks' ? s.boards?.catalog?.join(',') : '',
+      s.location.map === 'pipes' ? s.boards?.organ?.join(',') : '',
+      s.location.map === 'locks' ? s.boards?.sluice?.join(',') : '',
+      s.location.map === 'station' ? s.boards?.shunt?.join(',') : '',
       ...sites.map((p) => p.id),
       ...s.flags.filter((id) =>
         [
+          'guardian',
           'lift',
           'seal',
           'shortcut',
+          'tell5', 'chalk', 'ferry', 'quayBridge', 'vow0-0', 'vow0-1',
           'weir',
           'bell', 'roof', 'flame', 'stone', 'boat', 'cure',
           'lunch', 'riddle',
           ...lensIds,
-          'sluice',
-          'shunt',
-          'organ',
-          'orrery',
-          'sunrise',
+          'sluice', 'warden', 'roster', 'kennel',
+          'shunt', 'stamp', 'vow1-0', 'vow1-1', 'stay', 'rush',
+          'porter', 'post', 'ticket', 'cargoBrake', 'railkeeper', 'whistle',
+          'lakeWinch', 'windNote', 'vow2-0', 'vow2-1',
+          'proof', 'pagekeeper', 'ledger', 'flour', 'blind',
+          'scholar', 'shelfLatch', 'catalog', 'vow3-0', 'vow3-1',
+          'organ', 'windValve', 'flute', 'gale', 'reply',
+          'oath', 'tell24', 'tell25', 'tell26', 'tell27', 'tell28', 'tell29', 'vow4-0', 'vow4-1', 'remnant', 'skyCache', 'orrery',
+          'see11', 'raid11', 'first11', 'middle11', 'last11', 'stand11', 'tell11', 'peachesLoaded',
+          'see10', 'traceA10', 'traceB10', 'traceC10', 'deduce10', 'first10', 'middle10', 'last10', 'raid10', 'stand10', 'tell10', 'warmPair', 'shoesHome',
+          'see9', 'raid9', 'first9', 'middle9', 'stand9', 'last9', 'tell9', 'flagStopped',
+          'see8', 'first8', 'raid8', 'middle8', 'last8', 'stand8', 'tell8', 'mintRefund',
+          'see7', 'traceA7', 'traceB7', 'traceC7', 'deduce7', 'first7', 'middle7', 'last7', 'tell7', 'bellsHome',
+          'see6', 'first6', 'middle6', 'last6', 'tell6', 'paperLantern',
+          'see5', 'first5', 'middle5', 'last5', 'rescueKnot',
+          'see4', 'traceA4', 'traceB4', 'traceC4', 'deduce4', 'first4', 'middle4', 'last4', 'lateSalmon',
+          'see3', 'first3', 'middle3', 'last3', 'tell3', 'fittedCoat',
+          'see2', 'first2', 'middle2', 'last2', 'seedDew',
+          'traceA1', 'traceB1', 'traceC1', 'deduce1', 'first1', 'middle1', 'last1', 'tell1', 'hornReply',
+          'first0', 'middle0', 'last0', 'tell0', 'fedCat',
+          'lastFire', 'westPawl', 'eastPawl', 'eclipse', 'sunrise',
         ].includes(id),
       ),
     ].join('/');
@@ -262,6 +321,17 @@ export class Scene {
     this.actors.clear();
     this.propBounds.clear();
     this.wheel = undefined;
+    this.coats = [];
+    this.basin = undefined;
+    this.bucket = undefined;
+    this.freightTrain = undefined;
+    this.shoeBrush = undefined;
+    this.blueTrunk = undefined;
+    this.belt = undefined;
+    this.punch = undefined;
+    this.prints = [];
+    this.ropeLoop = undefined;
+    this.shoal = undefined;
     this.clockwork = undefined;
     this.followers = [];
     this.footprints = [];
@@ -273,6 +343,8 @@ export class Scene {
       forest = m.region === 'forest',
       inside = m.inside;
     const reach = id.startsWith('reach') ? Number(id.slice(5)) : -1;
+    const dockFloor = [marketFloor, hornFloor, nurseryFloor, rainFloor, whaleFloor, dykeFloor, coalFloor, baggageFloor, mintFloor, switchFloor, waitingFloor, freightFloor][reach];
+    const dock = !!dockFloor;
     const rng = random(m.d * 267 + (reach + 1) * 103);
     const sky = {
       village: 0x2d435d,
@@ -331,6 +403,7 @@ export class Scene {
     const tree = (x: number, z: number, h: number, back = false) => {
       const parent = back ? this.group : prop();
       const y = ground(x, z);
+      if (id === 'ridge' || id === 'pipes') return snowPine(box,parent,x,y,z,h);
       this.billboard(
         parent,
         firs[Math.floor(rng() * 4)],
@@ -362,7 +435,8 @@ export class Scene {
       uniforms: { time: { value: 0 }, eclipse: { value: m.region === 'eclipse' ? 1 : 0 } },
       vertexShader: `varying vec3 p;
       void main(){vec4 q=modelMatrix*instanceMatrix*vec4(position,1.);p=q.xyz;gl_Position=projectionMatrix*viewMatrix*q;}`,
-      fragmentShader: `varying vec3 p;uniform float time; uniform float eclipse;
+      defines: id === 'arch' && s.flags.includes('guardian') ? { CITY: 1 } : {},
+      fragmentShader: id === 'pipes' ? capeClouds : id === 'arch' ? archWater : id === 'quay' || id === 'locks' || id === 'station' || dock ? tidalWater : `varying vec3 p;uniform float time; uniform float eclipse;
       void main(){float a=sin(p.z*28.+cos(p.x*5.+time)*1.5+time*1.6)+sin(p.x*6.+time*.7+p.z*20.);
       float b=smoothstep(1.44,1.95,a);float g=pow(max(0.,cos(p.x*2.+p.z*1.1+a*.7)),10.);
       vec3 lake=vec3(.025,.132,.19)+vec3(.12,.56,.57)*b+vec3(.33,.17,.06)*g*.6;
@@ -375,13 +449,54 @@ export class Scene {
         if (outside && inside) continue;
         const y = ground(x, z),
           stairs = steps(id) && z < -4 && z >= -7 && stairLane(id, x, s.flags);
+        if (dock) {
+          dockFloor(box,x,z,s.flags);
+          continue;
+        }
+        if (id === 'spire') {
+          spireFloor(box,x,z,s.flags);
+          continue;
+        }
+        if (id === 'dial') {
+          dialFloor(box,x,z,s.flags);
+          continue;
+        }
+        if (id === 'vault') {
+          box(x, y/2-.16, z, 1.002, y+.32, 1.002, z>0 ? 0x956146 : (x+z)%2 ? 0x4c4760 : 0x42415b, z>0 ? 3 : 4);
+          continue;
+        }
+        if (id === 'pipes') {
+          capeFloor(box,x,z,s.flags,rng);
+          continue;
+        }
+        if (id === 'ridge') {
+          ridgeFloor(box,x,y,z,stairs,s.flags,rng);
+          continue;
+        }
         if (water(id, x, z, s.flags)) {
+          if (id === 'quay' || id === 'locks' || id === 'station') continue;
           const low = id === 'square' && s.flags.includes('weir');
           box(x, y - (low ? 0.65 : 0.19), z, 1.01, 0.22, 1.01, 0xffffff, -3);
           continue;
         }
         if (id === 'trail' && (!stairs || x === 10)) {
           forestFloor(box, x, y, z, rng);
+          continue;
+        }
+        if (id === 'station') {
+          stationFloor(box,x,z,s.flags.includes('shunt'));
+          continue;
+        }
+        if (id === 'locks') {
+          lockFloor(box,x,z);
+          continue;
+        }
+        if (id === 'quay') {
+          quayFloor(box, x, z);
+          continue;
+        }
+        if (id === 'arch') {
+          archFloor(box, x, z, rng);
           continue;
         }
         if (id === 'glen') {
@@ -395,11 +510,10 @@ export class Scene {
         const timber =
           pier(id, x, z) || landing(id, x, z) ||
           (id.startsWith('reach') && water(id, x, z)) ||
-          inside ||
-          (id === 'quay' && (z === -5 || z === 1));
+          inside;
         const tile = timber
           ? 3
-          : stairs || (id === 'arch' && paved)
+          : stairs
             ? 0
             : paved
               ? forest
@@ -464,34 +578,28 @@ export class Scene {
       }
     }
     if (id === 'arch') {
-      for (const side of [-1, 1]) {
-        for (let z = -8; z <= -2; z++) {
-          box(side * 2.38, 0.49, z, 0.38, 0.96, 0.38, 0xb4bdc1, 4);
-          box(side * 2.38, 0.98, z, 0.55, 0.17, 1, 0x837977);
-        }
-        lantern(side * 2, -8, 0, true);
-        lantern(side * 2, -2, 0, s.flags.includes('seal'));
-      }
-      if (!s.flags.includes('lift')) box(0, 0.52, -0.4, 2.8, 1.04, 0.86, 0xada9a6, 4);
-      if (!s.flags.includes('seal'))
-        for (let i = 0; i < 11; i++) this.halo(this.group, (i - 5) * 0.4, 0.65, 0, 1.25, 0x906350);
+      box(0, -.19, -23.5, 58, .22, 14, 0xffffff, -3);
+      bridge(box, light, s.flags);
     }
-    if (inside) {
+    if (reach === 10) waitingHall(box,light,s.flags);
+    else if (inside) {
       const lot = m.lot ?? (id === 'home' ? 'square:-6:-3' : id === 'inn' ? 'square:6:-3' : undefined);
       room(id, m, box, (x, y, z, size, c) => this.halo(this.group, x, y, z, size, c), lot ? styles?.[lot] : undefined);
     } else {
-      if (m.region === 'village' || forest || m.region === 'wind')
+      if (m.region === 'village' || forest || (m.region === 'wind' && id !== 'pipes'))
         for (let i = 0; i < 130; i++) {
           const side = i % 3,
             x = side === 0 ? (rng() - 0.5) * (m.w * 2 + 18) : (side === 1 ? -1 : 1) * (m.w + 1 + rng() * 6);
           const z = side === 0 ? -m.d - 1 - rng() * 9 : (rng() - 0.5) * m.d * 2;
+          if (id === 'ridge' && (i%2 || Math.abs(x)<3 || z>10)) continue;
           if (id === 'trail' && Math.abs(x)<=2.2) continue;
+          if (id === 'arch' && z < 0 && (Math.abs(x) < 11 || Math.abs(x) < 14 && z > -12)) continue;
           if (id === 'glen' && (Math.abs(x+4)<1.6 || Math.abs(z)<2)) continue;
           if (id === 'square' && Math.abs(x) <= 3 && z >= -16) continue;
-          const nearBank = (id === 'square' || id === 'trail' || id === 'glen') && side !== 0 && Math.abs(x) < m.w + 4;
+          const nearBank = (id === 'square' || forest) && side !== 0 && Math.abs(x) < m.w + 4;
           tree(x, z, nearBank ? 2 + rng() * 2 : 3 + rng() * 7, true);
         }
-      for (let i = 0; i < 34; i++) {
+      for (let i = 0; id !== 'arch' && id !== 'quay' && id !== 'locks' && id !== 'station' && id !== 'ridge' && id !== 'pipes' && id !== 'dial' && id !== 'spire' && !dock && i < 34; i++) {
         const x = rng() * 64 - 32,
           z = -m.d - rng() * 12 - 7;
         const h = 9 + rng() * 14;
@@ -502,9 +610,9 @@ export class Scene {
       }
       for (let i = -m.d + 2; i < m.d; i += 5) {
         const x = i % 2 ? 2.36 : -2.36;
-        if (id !== 'square' && id !== 'trail' && id !== 'glen' && !water(id, Math.round(x), i)) lantern(x, i, ground(0, i), forest || m.region === 'tide');
+        if (id !== 'square' && id !== 'quay' && id !== 'locks' && id !== 'station' && id !== 'ridge' && id !== 'pipes' && id !== 'dial' && id !== 'spire' && !dock && !forest && !water(id, Math.round(x), i)) lantern(x, i, ground(0, i), forest || m.region === 'tide');
       }
-      if (steps(id) && id !== 'trail')
+      if (id === 'square')
         for (const side of [-1, 1]) {
           for (let x = 3; x <= m.w; x++) if (!stairLane(id,side*x)) box(side * x, 0.83, -5.5, 1, 1.82, 2.15, 0xaba9bd, 4);
           for (let i = 0; i < 4; i++) box(side * 2.5, 0.5 + i * 0.5, -4 - i, 0.3, 1, 0.3, 0x705145);
@@ -512,85 +620,115 @@ export class Scene {
     }
     // Landmarks use the same instanced tile batches and world coordinates as the walkable map.
     if (id === 'quay') {
-      mooring(-3.35, 5.7, -0.08, -1, box);
-      mooring(3.35, -1.98, -0.08, 1, box);
-    }
-    if (!inside && m.region === 'tide') {
-      for (const side of [-1, 1]) {
-        const x = side * (id === 'quay' ? 2.12 : 1.36);
-        for (let z = -9; z <= 9; z++) {
-          if (!water(id, side * (id === 'quay' ? 3 : 2), z, s.flags)) continue;
-          box(x, 0.08, z, 0.26, 0.22, 1, 0x91a5b4, 4);
-          if (z % 2 === 0) box(x, 0.46, z, 0.16, 0.84, 0.16, 0xca8857);
-          if (z % 4 === 0) {
-            box(x, 0.94, z, 0.22, 0.3, 0.22, 0x86ffed, -2);
-            this.halo(this.group, x, 1, z, 2.9, 0x249bbd);
-          }
-        }
-        for (let j = 0; j < 55; j++) {
-          const z = rng() * 18 - 9,
-            x = side * (id === 'quay' ? 2.7 + rng() * 1.5 : 2 + rng() * 8);
-          if (!water(id, Math.round(x), Math.round(z), s.flags)) continue;
-          box(x, -0.03, z, 0.15, 0.055, 0.12, j % 3 ? 0x42ad98 : 0xffd9aa, -2, this.group, 0, 0.13);
-        }
-      }
-      if (id === 'locks') {
-        for (const side of [-1, 1]) {
-          for (let i = 0; i < 6; i++) box(side * (2.1 + i), 0.25, 0, 0.26, 1.24, 0.54, 0xa79687, 4);
-          for (let i = 0; i < 3; i++) box(side * 4.6, i * 0.3, 0, 6, 0.12, 0.24, 0xeac186);
-        }
-        if (!s.flags.includes('sluice'))
-          for (let i = -5; i <= 5; i++) box(i * 0.3, 0.64, 0, 0.17, 1.38, 0.34, 0x808ca3);
+      quayDetails(box, light, s.flags);
+      mooring(-2.69, -2.54, -.08, 1, box, false);
+      mooring(3.55, 1.25, -.08, -1, box);
+      // The shoal swims at eye level, over what used to be a street.
+      this.shoal = new T.Group();
+      this.group.add(this.shoal);
+      for (let i = 0; i < 9; i++) {
+        const x = i*.4, z = Math.sin(i*5)*.74, y = 1.78 + .31*Math.cos(i*4);
+        box(x,y,z,.22,.11,.075,0xb2f6ff,-2,this.shoal);
+        for (const k of [-1, 1])
+          box(x-.151,y+k*.048,z,.125,.048,.055,0x5cbad9,-2,this.shoal,0,-k*.63);
+        box(x+.068,y,z+.037,.032,.035,.018,0x234265,-1,this.shoal);
       }
     }
-    if (id === 'station' || (reach >= 6 && reach < 12)) {
-      if (id === 'station') {
-        for (let i = -12; i <= 12; i++) {
-          if (Math.abs(i) < 2 || i === 11) continue;
-          box(i, 0.043, -0.75, 0.89, 0.04, 0.17, 0xf6bd5d);
-        }
-      }
-      for (const z of [-2.65, -1.35]) box(0, 0.07, z, 29, 0.09, 0.11, 0xb7a89b);
-      for (let j = -17; j <= 17; j++) box(j * 0.85, 0.02, -2, 0.2, 0.06, 2.05, 0x553b39);
+    if (id === 'locks') lockWorks(box,light,s.flags);
+    if (reach === 0) {
+      marketDetails(box, light, s.flags);
+      mooring(-10.52, 4.9, -.08, 1, box);
+      mooring(-1.13, 2.37, -.08, 1, box, false);
+    }
+    if (reach === 1) {
+      hornDetails(box,light,s.flags);
+      mooring(-9.53,6.81,-.08,1,box,false);
+      mooring(9.61,6.55,-.08,-1,box);
+    }
+    if (reach === 2) {
+      nurseryDetails(box,light,s.flags);
+      mooring(-3.74,7.74,-.08,1,box,false);
+      mooring(-11.47,-4.82,-.08,1,box);
+    }
+    if (reach === 3) {
+      rainDetails(box,light,s.flags);
+      mooring(-1.51,-5.83,-.08,-1,box,false);
+      mooring(11.27,-5.62,-.08,-1,box);
+    }
+    if (reach === 4) {
+      this.shoal = new T.Group();
+      this.group.add(this.shoal);
+      whaleDetails(box,light,s.flags,this.shoal);
+      mooring(-9.51,7.34,-.08,1,box);
+      mooring(-11.36,-6.26,-.08,1,box,false);
+    }
+    if (reach === 5) {
+      dykeDetails(box,light,s.flags);
+      mooring(-10.52,6.14,-.08,1,box);
+      mooring(10.49,-6.28,-.08,-1,box,false);
+    }
+    if (id === 'station') stationDetails(box,light,s.flags,s.boards?.shunt);
+    if (reach === 11) {
+      this.freightTrain = new T.Group();
+      this.group.add(this.freightTrain);
+      freightYard(box,light,s.flags,this.freightTrain,prop);
+      this.freightTrain.position.x = s.flags.includes('see11') || s.settings.still ? 0 : -1.52;
+      this.freightTrain.updateMatrixWorld();
+    }
+    if (reach >= 6 && reach <= 9) {
+      if (reach === 9) switchDetails(box,light,s.flags);
+      else if (reach === 8) mintDetails(box,light,s.flags);
+      else if (reach === 7) {
+        this.belt = new T.Group();
+        this.group.add(this.belt);
+        baggageDetails(box,light,s.flags,this.belt);
+      } else coalDetails(box,light,s.flags);
       for (let j = -2; j <= 2; j++) {
         const x = j * 6.6;
-        box(x, 1.88, reach >= 0 ? -13 : -10.3, 6.38, 2.75, 2.2, j % 2 ? 0x623448 : 0x225462);
-        box(x, 3.4, reach >= 0 ? -13 : -10.3, 6.5, 0.37, 2.6, 0x2b3045);
-        for (const y of [0.82, 2.91]) box(x, y, reach >= 0 ? -11.87 : -9.17, 6.38, 0.09, 0.1, 0xffc471, -2);
+        if(dock && j===0){
+          for(const side of [-1,1]){
+            box(side*2.04,1.87,-13,2.28,2.75,2.2,0x225462);
+            box(side*1.78,2.15,-11.86,.86,.91,.11,0xffd781,-2);
+            box(side*.92,1.71,-11.83,.09,2.52,.09,0xe4ad62);
+          }
+          box(0,3.4,-13,6.5,.37,2.6,0x2b3045);
+          box(0,2.96,-11.85,1.87,.23,.13,0xffac53,-2);
+          for(let k=0;k<3;k++)box(0,.09+k*.17,-11.57-k*.23,1.82,.18,.26,0xb28b68);
+          continue;
+        }
+        box(x, 1.88, -13, 6.38, 2.75, 2.2, j % 2 ? 0x623448 : 0x225462);
+        box(x, 3.4, -13, 6.5, 0.37, 2.6, 0x2b3045);
+        for (const y of [0.82, 2.91]) box(x, y, -11.87, 6.38, 0.09, 0.1, 0xffc471, -2);
         for (let i = -2; i <= 2; i++) {
           box(
             x + i * 1.16,
             2.14,
-            reach >= 0 ? -11.86 : -9.16,
+            -11.86,
             0.79,
             0.86,
             0.12,
             i === 0 ? 0xf0ab61 : 0xffda89,
             -2,
           );
-          box(x + i * 1.16, 2.14, reach >= 0 ? -11.74 : -9.04, 0.05, 0.9, 0.06, 0x573635);
+          box(x + i * 1.16, 2.14, -11.74, 0.05, 0.9, 0.06, 0x573635);
         }
         for (const side of [-1, 1])
-          box(x + side * 2, 0.32, reach >= 0 ? -12.7 : -10, 0.86, 0.77, 1.9, 0x171b26);
+          box(x + side * 2, 0.32, -12.7, 0.86, 0.77, 1.9, 0x171b26);
       }
     }
-    if (id === 'train') {
-      for (let x = -12; x <= 12; x += 3) {
-        box(x, 2.04, -4.36, 2.39, 1.79, 0.08, 0x552a26);
-        box(x, 2.03, -4.29, 2.12, 1.54, 0.06, 0x4684a2, -2);
-        for (let i = 0; i < 8; i++)
-          box(x + rng() * 1.85 - 0.93, 1.45 + rng() * 1.2, -4.24, 0.14, 0.042, 0.05, 0xffe3ac, -2);
-        box(x, 2.04, -4.17, 0.075, 1.56, 0.09, 0x674431);
-        if (x < 9) {
-          for (const side of [-1, 1]) box(x + side * 1.18, 2.15, -4.18, 0.34, 1.6, 0.19, 0x842839);
-          box(x, 3.2, -4.21, 1.04, 0.14, 0.16, 0xffd287, -2);
-          this.halo(this.group, x, 3.15, -4.04, 2.3, 0xff9833);
-        }
-      }
-      box(0, 0.04, 0, 27, 0.04, 2.65, 0x712034);
-      for (const side of [-1, 1]) box(0, 0.068, side * 1.22, 27, 0.04, 0.065, warm, -2);
+    if (id === 'train') trainDetails(box,light,s.flags);
+    if (id === 'ridge') {
+      this.wheel = new T.Group();
+      this.group.add(this.wheel);
+      ridgeDetails(box,light,this.wheel,s.flags);
     }
-    if (id === 'pipes' || id === 'ridge' || (reach >= 12 && reach < 18)) {
+    if (id === 'vault') vaultHall(box,light,s.flags);
+    if (id === 'stacks') {
+      stacksHall(box,light,s.flags);
+      if (!s.flags.includes('catalog')) fixture(id,[0,-8,3,1,'shelf'],box,prop(),light);
+    }
+    if (id === 'pipes') capeWorks(box,light,s.flags);
+    if (reach >= 12 && reach < 18) {
       for (let i = -9; i <= 9; i++) {
         const h = 2 + Math.cos(i * 1.44) + Math.abs(i) * 0.37,
           z = -m.d - 0.85;
@@ -621,7 +759,13 @@ export class Scene {
         }
       }
     }
-    if (!inside && m.region === 'eclipse') {
+    if (id === 'spire') {
+      this.clockwork = new T.Group();
+      this.group.add(this.clockwork);
+      spireHall(box,light,s.flags,this.clockwork);
+    }
+    else if (id === 'dial') dialHall(box,light,s.flags);
+    else if (!inside && m.region === 'eclipse') {
       const g = (this.clockwork = new T.Group());
       g.position.set(0, 4.9, -m.d - 1);
       this.group.add(g);
@@ -699,7 +843,7 @@ export class Scene {
       for (let i = -10; i <= 10; i++)
         for (const side of [-1, 1]) box(side * 1.44, 0.011, i, 0.047, 0.02, 1, warm, -2);
     }
-    if (reach >= 0)
+    if (reach >= 0 && !dock)
       avenue(
         reach,
         box,
@@ -708,19 +852,63 @@ export class Scene {
       );
     for (const structure of m.solids) {
       const [x, z, w, d, type] = structure;
+      if (type === 'well' || type === 'partition') {
+        const frame = prop();
+        if (type === 'well') {
+          this.bucket = new T.Group();
+          this.bucket.position.set(x,2.42,z);
+          this.group.add(this.bucket);
+        }
+        hornFrame(box,frame,x,z,type === 'well' ? this.bucket : undefined,s.flags);
+        continue;
+      }
+      if (reach === 11 && type === 'controls') {
+        freightCrane(box,prop(),x,z,s.flags);
+        continue;
+      }
+      if (reach === 10 && (type === 'controls' || type === 'drying' || type === 'bench' && z === 3)) {
+        waitingSeats(box,prop(),x,z,s.flags);
+        continue;
+      }
+      if (reach === 9 && type === 'controls') {
+        switchDesk(box,prop(),x,z,s.flags);
+        continue;
+      }
+      if (reach === 8 && type === 'press') {
+        mintPress(box,prop(),x,z,s.flags);
+        continue;
+      }
+      if (reach === 7 && type === 'luggage' && w === 5) {
+        baggagePile(box, prop());
+        continue;
+      }
+      if (reach === 5 && type === 'timber' && z === 2) {
+        driftwood(box,prop(),x,z,s.flags.includes('raid5'));
+        continue;
+      }
+      if (reach === 3 && type === 'drying') {
+        const cloth = prop();
+        rainRack(box,cloth,x,z,s.flags);
+        this.coats.push(cloth);
+        continue;
+      }
+      if (reach === 2 && type === 'herbBed') {
+        nurseryBed(box,prop(),x,z,s.flags);
+        continue;
+      }
       if (inside || yardTypes.has(type)) {
         const piece = prop();
         fixture(id, structure, box, piece, (a, h, v, size, c) => this.halo(piece, a, h, v, size, c));
         piece.position.y = ground(x, z);
         continue;
       }
-      if (reach >= 0 && w === 2 && (Math.abs(z) >= 4 || type !== 'tree')) {
+      if ((reach === 0 && type === 'table') || (reach >= 0 && !dock && w === 2 && (Math.abs(z) >= 4 || type !== 'tree'))) {
         furnish(reach, structure, box, prop());
         continue;
       }
       const y = ground(x, z);
       if (type === 'tree') {
-        tree(x, z, 4 + w);
+        tree(x, z, id === 'pipes' ? (z === 6 ? 2.05 : 2.42) : id === 'arch' ? 3.3 : 4 + w);
         if ((id === 'trail' || id === 'glen') && w > 1) {
           tree(x-.91,z+.67,3.4);
           tree(x+1.02,z-.65,4.1);
@@ -731,12 +919,24 @@ export class Scene {
         const top = exterior(id, structure, box, building,
           (u, h, v, size, color) => this.halo(building, u, h, v, size, color),
           styles?.[id + ':' + x + ':' + z], s.flags.includes('cure'));
+        if (id === 'dial' && z===6) this.blockers.at(-1)!.obscured = sites.filter(p =>
+          x<0 ? ['remnant','oldGrip'].includes(p.id) : ['starCrows','skyCache'].includes(p.id));
+        if (id === 'station') this.blockers.at(-1)!.obscured = sites.filter(p =>
+          x===9 ? ['stamp','baggageClerk'].includes(p.id) : x===-7 && ['teller','toTrain'].includes(p.id));
+        if (id === 'quay' && z === 5) this.blockers.at(-1)!.obscured = sites.filter(p => p.id === 'chalk');
         if (id === 'trail') this.blockers.at(-1)!.obscured = sites.filter(p => p.id === 'raven');
         const edge = Math.floor(d / 2) + 0.5;
         this.blockers.at(-1)!.box.set(
           vector(x - w / 2 - 0.28, y, z - edge),
           vector(x + w / 2 + 0.28, y + top, z + edge - 0.22),
         );
+      }
+      else if (type === 'rock' && (id === 'ridge' || id === 'pipes')) {
+        for(let i=0;i<w;i++){
+          const u=x+i-(w-1)/2, h=1+.38*Math.cos(i*3);
+          box(u,y+h/2,z,.99,h,.9,0x607790);
+          box(u,y+h,z,.99,.16,.9,0xe6f4ff);
+        }
       }
       else if (type === 'rock') {
           for (let j = 0; j < 6; j++) {
@@ -765,8 +965,172 @@ export class Scene {
       const { x, z, art, id: key, layer } = site,
         y = ground(x, z, layer);
       if (site.detail || ['lamp', 'lens', 'gate', 'gong', 'box', 'note', 'herb', 'wheel'].includes(art)) {
-        if (key === 'shortcut') {
+        const baggageDesk = key === 'inspect-room-reach7-10--5';
+        if (dock || baggageDesk) {
+          if (key === 'see2') {
+            this.basin = new T.Group();
+            this.group.add(this.basin);
+          }
+          if (key === 'see5') {
+            this.ropeLoop = new T.Group();
+            this.group.add(this.ropeLoop);
+          }
+          if (key === 'see6') {
+            this.punch = new T.Group();
+            this.group.add(this.punch);
+            for (let i = 0; i < 7; i++) {
+              const step = new T.Group(), x = (i % 2 ? .13 : -.13), z = 5.31 - i*.76;
+              this.group.add(step);
+              this.prints.push(step);
+              box(x,.024,z,.18,.036,.24,0x90c5d1,-1,step);
+              box(x,.024,z+.19,.14,.036,.094,0x90c5d1,-1,step);
+            }
+          }
+          if (key === 'see7') {
+            this.blueTrunk = new T.Group();
+            this.group.add(this.blueTrunk);
+          }
+          if (key === (s.flags.includes('see10') ? 'traceB10' : 'see10') && !s.flags.includes('deduce10')) {
+            this.shoeBrush = new T.Group();
+            this.group.add(this.shoeBrush);
+          }
+          const h = reach === 11 ? freightProp(box,light,key,x,z,s.flags)
+            : reach === 10 ? waitingProp(box,light,key,x,z,s.flags,this.shoeBrush)
+            : reach === 9 ? switchProp(box,light,key,x,z,s.flags)
+            : reach === 8 ? mintProp(box,light,key,x,z,s.flags)
+            : reach === 7 || baggageDesk ? baggageProp(box,light,key,x,z,s.flags,this.blueTrunk)
+            : reach === 6 ? coalProp(box,light,key,x,z,s.flags,this.punch)
+            : reach === 5 ? dykeProp(box,light,key,x,z,s.flags,this.ropeLoop)
+            : reach === 4 ? whaleProp(box,light,key,x,z,s.flags)
+            : reach === 3 ? rainProp(box,light,key,x,z,s.flags)
+            : reach === 2 ? nurseryProp(box,light,key,x,z,s.flags,this.basin)
+            : (reach === 0 ? marketProp : hornProp)(box,light,key,x,z,s.flags);
+          if (h) {
+            this.propBounds.set(key,{height:h,radius:.76});
+            continue;
+          }
+        }
+        if (id === 'spire') {
+          const h = spireProp(box,light,key,x,y,z,s.flags);
+          if (h) {
+            this.propBounds.set(key,{height:h,radius:key==='lastFire'?1.1:.7});
+            continue;
+          }
+        }
+        if (id === 'dial') {
+          const h = dialProp(box, light, key, x, y, z, s.flags, s.boards?.orrery);
+          if (h) {
+            this.propBounds.set(key,{height:h,radius:key==='orrery'?1.32:.76});
+            continue;
+          }
+        }
+        if (id === 'vault') {
+          const h = vaultProp(box,light,key,x,y,z,s.flags);
+          if (h) {
+            this.propBounds.set(key,{height:h,radius:.78});
+            continue;
+          }
+        }
+        if (id === 'stacks') {
+          const h = stacksProp(box,light,key,x,z,s.flags,s.boards?.catalog ?? []);
+          if (h) {
+            this.propBounds.set(key,{height:h,radius:key==='catalog'?1.46:.65});
+            continue;
+          }
+        }
+        if (id === 'pipes') {
+          const h = capeProp(box,light,key,x,y,z,s.flags,s.boards?.organ ?? []);
+          if (h) {
+            this.propBounds.set(key,{height:h,radius:key==='organ'?1.15:.72});
+            continue;
+          }
+        }
+        if (key === 'mural') {
+          relief(box, light, x, z);
+          this.propBounds.set(key, { height: 3.36, radius: 1.75 });
+          continue;
+        }
+        if (key === 'seal') {
+          sealLamp(box, light, x, z, s.flags.includes('seal'));
+          continue;
+        }
+        if (key === 'memory') {
+          if (s.flags.includes('guardian')) {
+            box(x, .61, z, .35, .35, .35, 0xffffc0, -2, undefined, 0, Math.PI/4);
+            this.pulse.push(this.halo(this.group, x, .61, z, 3.5, 0x92e1ff));
+            if (s.flags.includes('boat')) propModel('boat', '', (a,h,v,w,t,d,c,roll,tilt) => {
+              if (h > .2) box(x+a,h-.27,z-1.1+v,w,t,d,c,-1,this.group,tilt,roll);
+            });
+          }
+          continue;
+        }
+        if (id === 'train' && coachProp(box,light,key,x,z,s.flags)) {
+          this.propBounds.set(key,{height:key==='post'?2.24:1.72,radius:.57});
+          continue;
+        }
+        if (key === 'shunt') {
+          consoleModel(box,light,x,z,carOrder(s.flags,s.boards?.shunt),s.flags.includes(key));
+          this.propBounds.set(key,{height:1.54,radius:1.04});
+          continue;
+        }
+        if (key === 'toLocks' && x === -10 && z === 6) {
+          light(x, .29, z, 1.67, 0x57dfd5);
+          continue;
+        }
+        if (key === 'toTrain' && x===-10 && z===-8) {
+          this.propBounds.set(key,{height:2.51,radius:.72});
+          if(s.flags.includes('shunt'))light(x,1,z-.58,2.31,0x3ceacc);
+          continue;
+        }
+        if (key === 'stamp' && !s.flags.includes(key)) {
+          for(let i=0;i<7;i++){
+            const u=x-.35+i*.128;
+            box(u,.94,z+.28,.114,.048,.12,0xd3e2ee,-2);
+          }
+          box(x+.32,.93,z-.12,.47,.06,.28,0xffecc5);
+          box(x+.32,.98,z-.1,.086,.04,.08,0xae3339);
+        }
+        if (key === 'sluice') {
+          const done = s.flags.includes(key);
+          tanks(box,light,x,z,done ? devices.sluice.goal : s.boards?.sluice ?? devices.sluice.initial,capacity,done);
+          this.propBounds.set(key, { height: 2, radius: 1.26 });
+          continue;
+        }
+        if (key === 'kennel') {
+          // On the red line marked in the watch room, move the kennel onto the worktable.
+          for (const a of [-.67,.67]) for (const d of [-.36,.36]) box(x+a,.33,z+d,.12,.7,.12,0x543537);
+          box(x,.71,z,1.67,.13,1.04,0xb97e49,3);
+          for(let j=0;j<7;j++)box(x-.49,.81+j*.073,z+.44,.62,.057,.086,0xeab875,-1,undefined,0,j%2?.042:-.042);
+          for (let j=0;j<5;j++) box(x+.83,.26+j*.29,z,.14,.12,.18,j===2?0xec3526:0xe3cf92);
+        }
+        if (key === 'roster') {
+          box(x,.73,z,2.39,.11,.85,0x9d663c,3);
+          for (const a of [-1,1]) {
+            box(x+a*.85,.36,z,.16,.72,.64,0x523330);
+            for(let j=0;j<4;j++) box(x+a*.84,.82+j*.059,z,.43,.054,.53,j%2?0xdac899:0x973c31);
+          }
+        }
+        if (key === 'underground') {
+          this.propBounds.set(key, { height: 3.5, radius: 1.28 });
+          continue;
+        }
+        if (key === 'ridgeLog') {
+          box(x,y+1.54,z,.45,3.08,.21,0x63323b);
+          box(x,y+1.58,z+.12,.32,2.94,.06,0xffe4b6);
+          for(let j=0;j<12;j++) box(x-.06,y+.26+j*.23,z+.16,j%3?.13:.23,.047,.046,0x482739);
+          box(x,y+2.83,z+.19,.58,.16,.09,0xbc2132);
+          box(x,y+3.15,z,.61,.19,.42,0xfaffff);
+          box(x,y+3.51,z,.17,.17,.17,0xffd05d,-2,undefined,0,.785);
+          this.propBounds.set(key,{height:3.25,radius:.47});
+          continue;
+        }
+        if (key === 'shortcut' || key === 'quayBridge' || key === 'lakeWinch') {
           winch(box,light,x,y,z,s.flags.includes(key));
+          continue;
+        }
+        if (id === 'ridge' && site.to && !key.startsWith('enter-')) {
+          this.propBounds.set(key,{height:1.36,radius:.79});
+          light(x,y+.22,z,2,key==='toPipes' && !s.flags.includes('windNote')?0x6886ce:0x4fffe3);
           continue;
         }
         if (key === 'ruin') {
@@ -800,18 +1164,27 @@ export class Scene {
         }
         const echo = /^tell\d+$/.test(key) && Object.values(heroes).find(([name])=>site.name.startsWith(name));
         if(echo) this.billboard(this.group,texture(echo[2]),x,y+.94,z,1.5,1.88,0x7beafa).material.opacity=.78;
-        else if(site.detail||art==='note'||art==='gong'||art==='herb'||key==='sluice'||key==='box2'){
+        else if(site.detail||art==='note'||art==='gong'||art==='herb'||key==='box2'){
           const model = site.detail?.model ?? artwork(key,site.name) ?? 'paper';
           const cached = key === 'box2' && x === 10 && z === -10;
           const bounds = propModel(model, site.name, (dx,dy,dz,w,h,d,color,roll,tilt) => {
             // The bag rests on the lip of the hollow, without the display stand.
-            if (cached && dy < .62) return;
+            if (cached && dy < .62 || key === 'roster' && dy < .65) return;
             if (key === 'lunch' && s.flags.includes('lunch') && dy > .95) return;
-            box(x+dx, y+dy-(cached ? .41 : 0), z+dz-(cached ? .32 : 0), w,h,d,color,-1,this.group,tilt,roll);
+            box(x+dx, y+dy+(key === 'kennel' ? .78 : 0)-(cached ? .41 : 0), z+dz-(cached ? .32 : 0), w,h,d,color,-1,this.group,tilt,roll);
           });
+          if (key === 'chalk') {
+            // The little hand lamp only shines after Loren has read the inscription.
+            const lit = s.flags.includes(key);
+            box(x+.42, .46, z+.096, .12, .14, .04, 0xe9c6a3);
+            for (let i=-2; i<=2; i++) box(x+.42+i*.031, .56, z+.096, .019, .12-.022*Math.abs(i), .038, 0xe9c6a3);
+            box(x+.42, .46, z+.123, .062, .078, .02, lit ? 0x92ffff : 0x525077, -2);
+            if (lit) light(x+.42,.46,z+.15,1.38,0x43d9fa);
+          }
           if (cached) bounds.height -= .41;
+          if (key === 'kennel') bounds.height += .78;
           this.propBounds.set(key, bounds);
-          if ((id === 'trail' || id === 'glen') && !s.flags.includes(key)) {
+          if ((forest || id === 'quay' || id === 'locks' || id === 'station' || id === 'train' || id === 'ridge' || id === 'pipes' || id === 'stacks' || id === 'vault' || id === 'dial' || id === 'spire') && !s.flags.includes(key)) {
             const herb = art === 'herb';
             light(x, y+bounds.height*.73,z+.18,herb?1.68:1.95,herb?0x59ffcc:0xffb43e);
             box(x, y+bounds.height+.23, z,.105,.105,.105,herb?0xacfaff:0xffda7d,-2,undefined,0,.785);
@@ -848,9 +1221,11 @@ export class Scene {
         else if (art === 'gate') {
           for (const i of [-1, 1]) {
             const offset = i * 0.78;
-            box(id === 'train' ? x : x + offset, y + 0.42, id === 'train' ? z + offset : z, 0.21, 0.88, 0.21, 0xbb8859);
+            box(key === 'toRidge' ? x : x + offset, y + 0.42, key === 'toRidge' ? z + offset : z, 0.21, 0.88, 0.21, 0xbb8859);
           }
-          this.halo(this.group, x, y + 0.3, z, 1.9, 0xe89e40);
+          if(key==='toRidge' && !s.flags.includes('whistle')){
+            box(x,.71,z,.14,.12,1.56,0xf15336,-2);
+          } else this.halo(this.group, x, y + 0.3, z, 1.9, key==='toRidge' ? 0x84fffa : 0xe89e40);
         } else if (art === 'wheel') {
           const g = (this.wheel = new T.Group());
           this.group.add(g);
@@ -867,20 +1242,33 @@ export class Scene {
         } else if (art === 'box') {
           box(x, y + 0.37, z, 0.94, 0.71, 0.6, 0x9c4025);
           box(x, y + 0.48, z, 0.99, 0.12, 0.66, warm, -2);
-          if (key === 'bank' || key === 'box3') {
+          if (key === 'bank' || key === 'skyCache' || key === 'snowKit' || key === 'waxKit' || key === 'inkCase' || key === 'capeKit' || key === 'railKit' || key === 'coalKit' || key === 'saltCache' || key === 'box3' || key === 'dredgeKit' || key === 'bridgeKit') {
             for (const side of [-1, 1]) box(x + side * .34, y + .37, z, .09, .73, .63, 0x654033);
+            if (key === 'snowKit' || key === 'waxKit' || key === 'inkCase' || key === 'capeKit' || key === 'railKit' || key === 'bridgeKit' || key === 'dredgeKit') {
+              box(x, y+.74, z, .48, .05, .12, 0xffefc9);
+              box(x, y+.74, z, .12, .05, .45, 0xffefc9);
+            }
             box(x, y + .44, z + .34, .21, .24, .06, 0xffd570);
             box(x, y + .47, z + .38, .08, .09, .03, 0x493329);
           }
         }
         this.halo(this.group, x, y + 0.75, z, 1.82, 0xff922a);
       } else {
+        if (key === 'ferry' && x === -1 && z === -3) {
+          this.propBounds.set(key, { height: 2.25, radius: .65 });
+          for (const side of [-1, 1]) {
+            const bow = -2.54 + side * 1.22;
+            this.billboard(this.group, texture(art), -2.69, 1.06, bow, 1.12, 1.43);
+            this.pulse.push(this.halo(this.group, -2.69, 1.13, bow, 2.3, 0x6dffff));
+          }
+          continue;
+        }
         const h =
           art === 'cat'
             ? 0.78
-            : key === 'guardian' || bosses.includes(key)
+            : key === 'guardian' || key === 'stand5' || key === 'stand11' || bosses.includes(key)
               ? 3.9
-              : encounters[key]
+              : key === 'stand7' || key === 'stand9' ? 3.18 : encounters[key]
                 ? 2.1
                 : 1.88;
         const npc = this.billboard(
@@ -892,6 +1280,27 @@ export class Scene {
           h * 0.82,
           h,
         );
+        if (key === 'stand7') {
+          const tags = new T.Group();
+          npc.add(tags);
+          for (const side of [-1,1]) {
+            box(side*.094,.03,.42,.092,.127,.027,0xffe6b2,-1,tags,0,side*.16);
+            box(side*.094,.06,.44,.023,.019,.031,0x714033,-1,tags);
+          }
+        }
+        if (key === 'fishCat') {
+          box(x+.47,.08,z+.21,.51,.16,.39,0x87dbea);
+          box(x+.47,.17,z+.21,.42,.04,.31,0x283446);
+          if (s.flags.includes('fedCat')) {
+            box(x+.47,.21,z+.21,.36,.036,.04,0xffecd1);
+            for (let i=-1;i<=1;i++) box(x+.47+i*.096,.21,z+.21,.032,.035,.17,0xffecd1);
+          }
+        }
+        if (key === 'breadEcho' || key === 'netEcho') {
+          npc.material.color.set(0x9af6ff);
+          npc.material.opacity = .82;
+        }
+        if (key === 'guardian' && !s.flags.includes('seal')) npc.material.color.set(0x798295);
         npc.userData.base = y + h * 0.5;
         npc.userData.art = art;
         this.actors.set(key, npc);
@@ -917,7 +1326,7 @@ export class Scene {
     // Furnishings have different silhouettes even when their collision footprints match.
     for (const blocker of this.blockers) {
       if (!blocker.box.isEmpty()) continue;
-      if (inside || id === 'trail' || id === 'glen') {
+      if (inside || forest || dock || id === 'dial' || id === 'spire' || id === 'ridge' || id === 'pipes' || id === 'quay' || id === 'locks' || id === 'station') {
         // Candle glow is wider than the furniture and cannot hide an actor.
         blocker.obj.updateMatrixWorld();
         for (const child of blocker.obj.children)
@@ -926,7 +1335,7 @@ export class Scene {
       } else blocker.box.setFromObject(blocker.obj);
       const sight = new T.Ray(vector(0,0,0), vector(Math.sin(yaw), .82, Math.cos(yaw)).normalize());
       blocker.obscured = sites.filter(site => {
-        const h = this.propBounds.get(site.id)?.height ?? (id === 'square' || id === 'trail' || id === 'glen' ? this.actors.get(site.id)?.scale.y : undefined);
+        const h = this.propBounds.get(site.id)?.height ?? (id === 'square' || forest || dock || id === 'stacks' || id === 'vault' || id === 'dial' || id === 'spire' || id === 'ridge' || id === 'pipes' || id === 'quay' || id === 'locks' || id === 'station' ? this.actors.get(site.id)?.scale.y : undefined);
         if (!h) return false;
         sight.origin.copy(this.point(site));
         sight.origin.y += h / 2;
@@ -957,7 +1366,7 @@ export class Scene {
     this.sparks = new T.Points(
       particles,
       new T.PointsMaterial({
-        color: forest ? 0x82ffcb : 0xffd186,
+        color: id === 'reach6' ? 0xa6a1ad : id === 'ridge' || id === 'pipes' ? 0xe5faff : forest ? 0x82ffcb : 0xffd186,
         size: 0.058,
         transparent: true,
         opacity: 0.78,
@@ -980,6 +1389,7 @@ export class Scene {
   }
   project(p: Cell, rise = 0) {
     const q = this.point(p);
+    if ('id' in p && p.id === 'ferry' && p.x === -1 && p.z === -3) q.x = -2.69;
     q.y += rise;
     q.project(this.camera);
     return { x: ((q.x + 1) * this.canvas.clientWidth) / 2, y: ((1 - q.y) * this.canvas.clientHeight) / 2 };
@@ -1006,6 +1416,12 @@ export class Scene {
     // The lamp and wheel stand behind or beside their accessible controls.
     for (const site of at) {
       const unit = r.height / this.viewHeight;
+      if (site.id === 'ferry' && site.x === -1 && site.z === -3) {
+        for (const dz of [-1.22, 0, 1.22]) {
+          const boat = this.project(cell(-2.69, -2.54 + dz), .83);
+          if (Math.hypot(x - boat.x, y - boat.y) < unit * .86) return site;
+        }
+      }
       if (site.id === 'well' && site.x === 0 && site.z === 1) {
         const lamp = this.project(cell(0, 0), 1.65);
         if (Math.abs(x - lamp.x) < unit * .74 && Math.abs(y - lamp.y) < unit * 1.46) return site;
@@ -1037,7 +1453,12 @@ export class Scene {
     const p = s.location,
       dir = this.point(p).lerp(this.point(from), 1 - t);
     const target = look ? this.point(look) : dir;
-    if (look && dir.distanceTo(target) < 0.1) dir.x -= 1;
+    const summit = look?.id === 'sunrise';
+    const cab = look?.id === 'tell11' || look?.id === 'see11';
+    const front = look?.id === 'mural' || summit || cab;
+    if (front) dir.z = target.z + 1;
+    else if (look && dir.distanceTo(target) < 0.1) dir.x -= 1;
+    if (summit) dir.x = target.x - 0.55;
     const toward = look ? target.clone().sub(dir) : this.point(p).sub(this.point(from));
     if (toward.length() > 0.1)
       this.facing = Math.abs(toward.x) > Math.abs(toward.z) ? (toward.x > 0 ? 1 : 3) : toward.z > 0 ? 0 : 2;
@@ -1053,6 +1474,38 @@ export class Scene {
     this.shadow.position.y += 0.04;
     this.light.position.copy(dir).add(vector(-0.3, 1.48, 0.61));
     this.light.intensity = 11 + Math.sin(now * 6);
+    this.coats.forEach((cloth,i) => { cloth.rotation.x = still ? 0 : .13*Math.sin(now*1.7 + i*1.2); });
+    if (this.basin) this.basin.position.y = still ? 0 : .056*Math.sin(now*2.1);
+    if (this.bucket) this.bucket.rotation.z = still ? 0 : .09*Math.sin(now*2.4);
+    if (this.freightTrain && look?.id === 'see11') {
+      const train = this.freightTrain.position;
+      train.x = still ? 0 : Math.min(0, train.x + dt * 1.25);
+    }
+    if (this.shoeBrush) {
+      const stroke = still ? 0 : Math.sin(now*5);
+      this.shoeBrush.position.set(stroke*.34, Math.abs(stroke)*.075, 0);
+    }
+    if (this.blueTrunk) {
+      const phase = now % 8;
+      // Slip one notch at a time, then get hauled back up until the receipt is found.
+      const drop = s.flags.includes('deduce7') ? 0 : still ? .6 : phase > 7 ? phase - 7 :
+        1 - (.25 * Math.floor(phase/2) + Math.min(.25, (phase%2)*.74));
+      this.blueTrunk.position.set(0,drop,-drop*.41);
+    }
+    if (this.belt) this.belt.position.z = still || !s.flags.includes('first7') ? 0 : 1.5 - now % 3;
+    if (this.punch) {
+      const beat = still || s.flags.includes('tell6') ? 0 : now % 10;
+      this.punch.position.y = beat < 7 ? -.083*Math.max(0, 1 - Math.abs(beat%1 - .5)*6) : 0;
+      this.prints.forEach((step,i) => { step.visible = beat < i+.5; });
+    }
+    if (this.ropeLoop) {
+      const beat = now % 5;
+      this.ropeLoop.position.x = still || beat >= 1.8 || s.flags.includes('tell5') ? 0 : .22*Math.sin(beat*Math.PI/.6)**2;
+    }
+    if (this.shoal && this.map === 'reach4') {
+      const speed = s.flags.includes('first4') ? 1.89 : 1.04;
+      this.shoal.position.set(still ? -4 : (now * speed + 12) % 27 - 16, -.103 + .019*Math.sin(now*3), -1 + .29*Math.sin(now*1.4));
+    } else if (this.shoal) this.shoal.position.set((now * .97 + 18) % 32 - 18, Math.sin(now * 1.8) * .15, 2 + Math.sin(now * .65));
     if (this.clockwork) this.clockwork.rotation.z = now * (s.flags.includes('orrery') ? 0.13 : 0.032);
     if (this.wheel)
       this.wheel.rotation.z = this.map !== 'square' || s.flags.includes('weir') ? now * 0.5 : 0;
@@ -1081,7 +1534,17 @@ export class Scene {
       b.position.set(x + (Math.sin(a) * len) / 2, y, z - (Math.cos(a) * len) / 2);
     }
     this.pulse.forEach((v, i) => (v.material.opacity = 0.73 + Math.sin(now * 3 + i) * 0.24));
-    this.sparks.position.set(0.8 * Math.sin(now * 0.32), 0.43 * Math.cos(now), 0.35 * Math.sin(now * 0.4));
+    if (this.map === 'pipes' || this.map === 'ridge' || this.map === 'reach6') {
+      const snow = this.sparks.geometry.getAttribute('position');
+      if (!still && this.sparks.visible) {
+        for (let i = 0; i < snow.count; i++) {
+          const x = snow.getX(i) + dt * ((this.map === 'pipes' ? 3.4 : 1.35) + .42 * Math.sin(now+i));
+          const y = snow.getY(i) - dt * (this.map === 'reach6' ? 3.8 + i%5*.41 : .6 + i%5*.11);
+          snow.setXY(i,x > 16 ? x-32 : x,y < 0 ? y+7 : y);
+        }
+        snow.needsUpdate = true;
+      }
+    } else this.sparks.position.set(0.8 * Math.sin(now * 0.32), 0.43 * Math.cos(now), 0.35 * Math.sin(now * 0.4));
     for (const obj of this.actors.values()) {
       obj.position.y = obj.userData.base + Math.sin(now * 2 + obj.position.x) * 0.045;
     }
@@ -1094,7 +1557,7 @@ export class Scene {
         vector(Math.sin(angle), 0.82, Math.cos(angle)).normalize(),
       ).intersectsBox(box);
     const separation = (a: number) => toward.x * Math.cos(a) - toward.z * Math.sin(a);
-    const desired = look
+    const desired = front ? yaw : look
       ? ([yaw, -0.52, 1.1, -1.48, 1.85, -2.4, 3.1].find(
           (a) =>
             Math.abs(separation(a)) > 0.77 &&
@@ -1103,11 +1566,11 @@ export class Scene {
       : yaw;
     this.angle += (desired - this.angle) * ease;
     const side = separation(desired) > 0 ? 1 : -1;
-    const face = look ? (side === 1 ? 1 : 3) : this.facing;
+    const face = front ? 2 : look ? (side === 1 ? 1 : 3) : this.facing;
     this.hero.material.map = texture(heroes[s.active[0]][2], frame, face);
     this.friend.material.map = texture(heroes[s.active[1]][2], frame, face);
     const map = maps[this.map];
-    if (this.followers.length || map.inside || this.map === 'square' || this.map === 'trail' || this.map === 'glen') {
+    if (this.followers.length || this.map === 'reach11' || this.map === 'reach9' || this.map === 'reach8' || this.map === 'reach7' || this.map === 'reach6' || this.map === 'reach5' || map.inside || this.map === 'square' || this.map === 'quay' || this.map === 'locks' || this.map === 'station' || this.map === 'pipes' || this.map === 'ridge' || this.map === 'dial' || this.map === 'spire' || map.region === 'forest') {
       // Follow actual tiles around corners and across ramps. Start on adjacent walkable tiles after a transfer.
       if (!this.footprints.length) {
         const directions = map.inside
@@ -1142,6 +1605,7 @@ export class Scene {
         unit.material.map = texture(heroes[s.active[i + 1]][2], frame, facing);
         if (
           unit.position.distanceTo(this.hero.position) < 0.55 ||
+          ((streetIndex(this.map) >= 0 || this.map === 'pipes' || this.map === 'ridge' || this.map === 'dial' || this.map === 'spire' || this.map === 'train') && [...this.actors.values()].some(a => a.position.distanceTo(unit.position) < .76)) ||
           party.slice(0, i).some((a) => a.position.distanceTo(unit.position) < 0.55)
         )
           unit.visible = false;
@@ -1161,17 +1625,19 @@ export class Scene {
       focus.x += (point.x - focus.x) * 0.36;
       focus.z += (point.z - focus.z) * 0.36;
     }
-    focus.y += talking ? -0.36 : 1.2;
+    focus.y += summit ? 1.32 : front ? .28 : talking ? -0.36 : 1.2;
     if (map.inside && !talking) {
       // Keep the room in view when entering along the cutaway edge.
       const limit = Math.max(0, map.w - Math.min(4, aspect * 3));
       focus.x = T.MathUtils.clamp(focus.x, -limit, limit);
       focus.z = T.MathUtils.clamp(focus.z, 2 - map.d, map.d - 3);
     }
+    if (cab) focus.set(-.56, 1.18, 3.04);
     this.focus.lerp(focus, ease);
+    const sightRange = this.map === 'dial' ? 5.5 : this.map === 'trail' ? 5 : 4;
     for (const b of this.blockers) {
       const hide =
-        (!talking && !!b.obscured?.some(site => Math.hypot(site.x-dir.x, site.z-dir.z) < (this.map==='trail'?5:4))) ||
+        (!talking && !!b.obscured?.some(site => Math.hypot(site.x-dir.x, site.z-dir.z) < sightRange)) ||
         ((talking || !map.inside || b.box.max.y >= eyeLevel) && blocked(dir, this.angle, b.box)) ||
         (!!look && (blocked(target, this.angle, b.box) || blocked(this.friend.position, this.angle, b.box)));
       // Stacked translucent roof tiles can still hide the cast in close-ups.
@@ -1188,7 +1654,7 @@ export class Scene {
       });
     }
     this.viewHeight +=
-      ((talking ? Math.max(8.5, 6 / aspect) : Math.max(maps[this.map].inside ? 11.6 : 14.7, 9.3 / aspect)) -
+      ((talking ? Math.max(summit ? 12 : 8.5, 6 / aspect) : Math.max(maps[this.map].inside ? 11.6 : 14.7, 9.3 / aspect)) -
         this.viewHeight) *
       ease;
     const h = this.viewHeight / 2;

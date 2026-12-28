@@ -49,7 +49,7 @@ export const voyages: Voyage[] = [
     start: 'bardReturn',
     before: 'teller',
     speaker: '凱爾',
-    entrance: [3, 4],
+    entrance: [3, 8],
     question: '我只帶了一本帳。要讓他們先聽見什麼？',
     paths: [
       [
@@ -73,7 +73,7 @@ export const voyages: Voyage[] = [
     start: 'tuner',
     before: 'windNote',
     speaker: '伊朵',
-    entrance: [-4, 6],
+    entrance: [-4, 4],
     question: '雲過來了。用最後的銅線接哪一座臺？',
     paths: [
       [

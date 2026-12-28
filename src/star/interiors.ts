@@ -84,9 +84,17 @@ export function room(
     }
   };
   if (archive) {
-    rug(0, 0, 4.6, 16.5, id === 'vault' ? 0x573554 : 0x234761);
+    if(id === 'stacks'){
+      rug(0, 0, 4.45, 16.5, 0x254661);
+      rug(-8, 2.4, 4.3, 5.4, 0x923b43);
+      rug(8, 5.7, 4, 3.9, 0x275656);
+      rug(8, -4, 4, 3.74, 0x70453e);
+    } else {
+      rug(0,4.56,3.12,7.82,0x823144);
+      rug(-4.36,4.29,4.85,4.28,0x31505e);
+      rug(5.28,4.44,4.2,4.34,0x375d60);
+    }
     for (const side of sides) {
-      rug(side * (w - 2.3), id === 'vault' ? 3.3 : 2.5, 4.1, 5.7, id === 'vault' ? 0x384367 : 0x345661);
       b(side * 1.3, 1.8, back + 0.18, 0.36, 3.6, 0.5, frame);
       for (const y of [0.3, 2.95, 3.5]) b(side * 1.3, y, back + 0.18, 0.48, 0.13, 0.59, brass);
       b(side * 1.3, 2.3, back + 0.5, 0.27, 0.56, 0.25, 0xffdd8b, -2);
@@ -384,7 +392,7 @@ export function fixture(
       for (let i = 0; i < 7; i++) b(0, 1.51 + i * 0.19, 0, 0.38, 0.08, 0.41, brass);
       b(0, 1.29, 0, 1.78, 0.28, 1.16, ink);
       b(0.53, 2.91, 0, 2.13, 0.11, 0.13, honey);
-      if (id.startsWith('room-reach8-')) {
+      if (id.startsWith('room-reach8-') || id === 'stacks') {
         for (let i = 0; i < 6; i++) b(i * 0.29 - 0.75, 0.95, 0.64, 0.2, 0.11, 0.2, brass);
       } else b(0, 0.93, 0.39, 1.3, 0.05, 1.12, linen);
       break;
@@ -669,6 +677,10 @@ export function fixture(
         cup(0.97, 0.89, -0.08);
         bottle(1.86, 0.89, 0, teal);
         bottle(2.18, 0.89, -0.16, red);
+      } else if (id === 'stacks' && x>0) {
+        for (const i of sides) bottle(i*.25,.89,0,i<0?teal:red);
+        bag(-.91,.89,.04,wood);
+        cup(.99,.89,0);
       } else {
         pile(0.52 - w / 2, 0.89, 0, 4);
         paper(-0.15, 0.89, 0.06);
@@ -717,6 +729,12 @@ export function fixture(
           paper(i * 0.76, 0.89, i * 0.28);
         }
       }
+      if (id === 'stacks') {
+        cup(-.49,.92,.21);
+        b(.55,.94,.13,.42,.045,.41,linen);
+        b(.55,1.045,.13,.34,.18,.26,honey);
+        for (const i of sides) b(.55+i*.075,1.14,.13,.043,.025,.16,linen);
+      }
       if (kind === 'dining' && x > 0) bottle(0, 0.93, 0, teal);
       else candles(0, 0.93, 0);
       break;
@@ -744,10 +762,10 @@ export function fixture(
         }
         for (const j of sides) b(u, 0.84, j * 1.24, 1.13, 0.15, 0.13, honey);
       }
-      const service = x === -9 ? 'tea' : x === -1 ? 'table' : x === 4 ? 'meal' : x === -2 ? 'loaf' : 'cup';
+      const service = x === -11 ? 'cup' : z < 0 ? 'tea' : 'meal';
       model(service, 0, 0, side * 0.68, 1.16);
-      if (x === -9 && z < 0) paper(1.43, 0.69, -0.65);
-      else if (z > 0) bag(-1.4, 0.7, 0.58, x === 4 ? red : honey);
+      if (x === -11) paper(1.43, 0.69, -0.65);
+      else if (z > 0) bag(-1.4, 0.7, 0.58, honey);
       else pile(-1.42, 0.69, 0.58, 2);
       break;
     }

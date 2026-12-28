@@ -1,4 +1,26 @@
+import { freightPath } from './freight';
+import { waitingPath } from './waiting';
+import { switchPath } from './switchyard';
+import { mintPath } from './mint';
 import { facades } from '../scenery';
+import { baggagePath } from './baggage';
+import { coalPath } from './coal';
+import { dykePath } from './dyke';
+import { whalePath } from './whale';
+import { rainPath } from './rain';
+import { nurseryPath } from './nursery';
+import { hornPath } from './horn';
+import { marketPath } from './market';
+import { spirePath } from './spire';
+import { dialPath } from './dial';
+import { vaultPath } from './vault';
+import { stacksPath } from './stacks';
+import { capePath } from './cape';
+import { ridgePath } from './ridge';
+import { stationPath, carPaint } from './station';
+import { lockPath } from './locks';
+import { quayPath } from './quay';
+import { archPath } from './arch';
 import { glenPath } from './glen';
 import { trailPath } from './forest';
 import { buildings } from './maps';
@@ -67,16 +89,19 @@ export function chart(s: State, layout: LayoutV2, id = s.location.map, points: S
   const m = maps[id],
     mark = waypoint(layout, s)?.id;
   const terrain = new Map<string, string>();
+  const path = id === 'reach11' ? freightPath : id === 'reach10' ? waitingPath : id === 'reach9' ? switchPath : id === 'reach8' ? mintPath : id === 'reach7' ? baggagePath : id === 'reach6' ? coalPath : id === 'reach5' ? dykePath : id === 'reach4' ? whalePath : id === 'reach3' ? rainPath : id === 'reach2' ? nurseryPath : id === 'reach1' ? hornPath : id === 'reach0' ? marketPath : id === 'spire' ? spirePath : id === 'dial' ? dialPath : id === 'vault' ? vaultPath : id === 'stacks' ? stacksPath : id === 'pipes' ? capePath : id === 'ridge' ? ridgePath : id === 'trail' ? trailPath : id === 'glen' ? glenPath : id === 'arch' ? archPath : id === 'quay' ? quayPath : id === 'locks' ? lockPath : id === 'station' ? stationPath : id === 'train' ? (_x:number,z:number)=>z===0 : undefined;
   for (let z = -m.d; z <= m.d; z++)
     for (let x = -m.w; x <= m.w; x++) {
       const fill =
         water(id, x, z, s.flags)
-          ? '#326384'
+          ? id === 'dial' || id === 'spire' || id === 'reach7' || id === 'reach9' || id === 'reach10' || id === 'reach11' || (id === 'reach6' && z === -2) ? '#171930' : '#326384'
           : !open(id, { x, z, layer: 0 }, s.flags)
             ? '#263445'
-            : (id === 'trail' && trailPath(x,z)) || (id === 'glen' && glenPath(x,z)) ? '#967854' : steps(id) && z < -4
-              ? '#968e6c'
-              : '#52716c';
+            : path?.(x, z)
+              ? '#967854'
+              : steps(id) && z < -4
+                ? '#968e6c'
+                : id === 'dial' || id === 'spire' ? '#574e76' : id === 'stacks' || id === 'vault' ? '#534259' : '#52716c';
       terrain.set(fill, (terrain.get(fill) ?? '') + `M${x - 0.5} ${z - 0.5}h1v1h-1Z`);
     }
   let shapes = Array.from(
@@ -95,7 +120,8 @@ export function chart(s: State, layout: LayoutV2, id = s.location.map, points: S
   }
   for (const p of points) {
     if (gone(s, p)) continue;
-    shapes += `<circle ${(id === 'trail' || id === 'glen') && encounters[p.id] ? 'data-patrol="' + p.id + '"' : ''} cx="${p.x}" cy="${p.z}" r="${p.id === mark ? 0.83 : 0.4}" fill="${p.id === mark ? '#ffcb55' : p.to ? '#f9f7cd' : encounters[p.id] ? '#f78470' : p.art === 'lamp' ? '#6af9ff' : '#e8d5b1'}" stroke="#182934" stroke-width=".15"><title>${p.name}</title></circle>`;
+    const moving = m.region === 'forest' && encounters[p.id] || p.id === 'netEcho' || p.id === 'shells' || p.id === 'silt' || p.id === 'baggageClerk' || p.id === 'smoke' || ['freightHand','raid11','stand11','nightSweeper','raid10','stand10','switchHand','raid9','stand9','mintHand','raid8','stand8','trunkHand','raid7','stand7','coalHand','raid6','stand6','lineHand','raid5','stand5','pilotHand','raid4','stand4','rainTailor','raid3','stand3','waterHand','raid2','stand2','cordHand','raid1','stand1','scaleHand','raid0','stand0','supper','stowaway','porter','soupRunner','windPack','frost','cliffFlock','gale','binder','spill','bookMoths','pagekeeper','remnant','starCrows','oilSlimes','eclipse'].includes(p.id);
+    shapes += `<circle ${moving ? 'data-patrol="' + p.id + '"' : ''} cx="${p.x}" cy="${p.z}" r="${p.id === mark ? 0.83 : 0.4}" fill="${p.id === mark ? '#ffcb55' : p.to ? '#f9f7cd' : encounters[p.id] ? '#f78470' : p.art === 'lamp' ? '#6af9ff' : '#e8d5b1'}" stroke="#182934" stroke-width=".15"><title>${p.name}</title></circle>`;
   }
   return `<svg class="chart" viewBox="${-m.w - 0.5} ${-m.d - 0.5} ${2 * m.w + 1} ${2 * m.d + 1}" aria-label="${m.name}">${shapes}
     <circle id="dot" cx="${s.location.x}" cy="${s.location.z}" r=".69" fill="#fff" stroke="#145db2" stroke-width=".31"/></svg>`;
@@ -544,7 +570,7 @@ function newPuzzle(s: State, id: DeviceId, name: string, hint: number) {
     board =
       '<small class="rail-axis">車頭　◀<i></i>車尾</small><div class="carriages">' +
       v
-        .map((n, i) => '<b>' + ['客席', '餐車', '郵車', '行李'][n] + '</b>' + (i < 3 ? key('⇄', i) : ''))
+        .map((n, i) => '<b style="border-bottom:4px solid #' + carPaint[n].toString(16) + '">' + ['客席', '餐車', '郵車', '行李'][n] + '</b>' + (i < 3 ? key('⇄', i) : ''))
         .join('') +
       '</div>';
   }

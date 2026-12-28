@@ -1,3 +1,10 @@
+import { spireArena } from './spire-arena';
+import { vaultArena } from './vault-arena';
+import { inkArena } from './ink-arena';
+import { capeArena } from './cape-arena';
+import { ridgeArena } from './ridge-arena';
+import { trainArena } from './train-arena';
+import { lockArena } from './lock-arena';
 import { tactics, planFor } from './formations';
 import { icon, button as btn } from '../cover';
 import {
@@ -36,29 +43,53 @@ export function stage(b: Battle, page: Page, cmd: Command, boost: number, locked
     who = actor(b),
     unit = b.state.roster.find((h) => h.id === who?.id);
   const lineup = b.queue.map((id) => all.find((h) => h.id === id)!).filter(Boolean);
+  const ancient = b.id === 'guardian';
+  const weighing = b.id === 'warden';
+  const engine = b.id === 'railkeeper';
+  const powered = engine && b.enemies.slice(1).some(t=>t.hp);
+  const boss = b.enemies[0];
+  // Keep the core fixed when roots emerge. Each living root protects it only in phase two.
+  const roots =
+    ancient && !b.result && b.phase === 2
+      ? b.enemies
+          .slice(1)
+          .map((v, i) => {
+            if (!v.hp) return '';
+            const d = i ? 'M68 52 Q76 47 84 54' : 'M68 52 Q61 47 52 54';
+            return `<path d="${d}" stroke="#352333" stroke-width="1.6"/><path d="${d}" stroke="#ffd880" stroke-width=".46"/>`;
+          })
+          .join('')
+      : '';
   const units = [b.team, b.enemies]
     .map((group, side) =>
       group
         .map((t, i) => {
           const large = t.kind === 'guardian' || t.kind === 'giant' || bosses.includes(t.kind);
           const facing = side ? 3 : 1;
-          const left = side
-            ? group.length === 3
-              ? [68, 55, 84][i]
-              : 64 + (group.length > 1 ? i * 12 : 2)
-            : group.length > 2
-              ? [32, 40, 14, 22][i]
-              : 29 + i * 8;
+          const left =
+            (ancient || engine) && side
+              ? [68, 52, 84][i]
+              : side
+                ? group.length === 3
+                  ? [68, 55, 84][i]
+                  : 64 + (group.length > 1 ? i * 12 : 2)
+                : group.length > 2
+                  ? [32, 40, 14, 22][i]
+                  : 29 + i * 8;
           const top =
-            !side && group.length > 2
-              ? [42, 52, 42, 52][i]
-              : group.length > 2
-                ? i === 0
-                  ? 46
-                  : i === 1
-                    ? 51
-                    : 42
-                : 43 + i * 8;
+            b.id === 'eclipse' && side ? 46 : b.id === 'gale' && side ? 45 : engine && side ? (i ? 54 : 53) : weighing && side ? 53 : ancient && side
+              ? i === 0
+                ? 52
+                : 54
+              : !side && group.length > 2
+                ? [42, 52, 42, 52][i]
+                : group.length > 2
+                  ? i === 0
+                    ? 46
+                    : i === 1
+                      ? 51
+                      : 42
+                  : 43 + i * 8;
           return `<div data-unit="${t.id}" class="actor ${side ? 'foe' : ''} ${!t.hp ? 'down' : ''} ${large ? (b.phase === 3 ? 'huge exposed' : 'huge') : ''} ${who === t ? 'turn' : ''}" style="left:${left}%;top:${top}%;z-index:${top}">
       <img alt="${t.name}" src="${src(t.art, facing)}" data-strike="${src(t.art, facing, 4)}">
       <small>${t.guard ? '防禦 ' : ''}${t.broken ? '破盾 ' : ''}${Object.keys(t.status).join(' ')}</small></div>`;
@@ -147,7 +178,16 @@ export function stage(b: Battle, page: Page, cmd: Command, boost: number, locked
         .join('');
     }
   }
-  return `<div class="duel ${maps[b.state.location.map].region} ${b.team.length > 2 ? 'expanded' : ''} ${b.result} ${b.id === 'guardian' ? 'ancient' : ''}">
+  return `<div class="duel ${maps[b.state.location.map].region} ${b.team.length > 2 ? 'expanded' : ''} ${b.result} ${ancient ? 'ancient' : weighing ? 'weighing' : engine ? 'engine' : ''}">
+    ${b.id === 'eclipse' ? spireArena(b) : b.id === 'pagekeeper' ? vaultArena(b) : b.id === 'spill' || b.id === 'bookMoths' ? inkArena() : weighing || b.id === 'silt' ? lockArena(b) : b.state.location.map === 'train' ? trainArena(b) : b.state.location.map === 'pipes' ? capeArena(b) : b.state.location.map === 'ridge' ? ridgeArena(b.id === 'frost') : ''}
+    ${
+      ancient && !b.result
+        ? `<svg class="guard-mark" aria-hidden="true" viewBox="0 0 100 100" preserveAspectRatio="none" fill="none">
+      <ellipse cx="68" cy="52" rx="10" ry="3.3" stroke="${boss.charge ? '#ff8050' : '#ffd680'}" stroke-width=".36"/>
+      <ellipse cx="68" cy="52" rx="11" ry="3.9" stroke="#ffdb91" stroke-dasharray="1 2" stroke-width=".29"/>
+      ${roots}</svg>`
+        : ''
+    }
     <div class="motes">${Array.from({ length: 26 }, (_, i) => `<i style="left:${(i * 37) % 100}%;top:${31 + ((i * 29) % 53)}%;animation-delay:-${i * 0.37}s"></i>`).join('')}</div>
     <header><b>第 ${b.round} 輪</b>${lineup.map((v) => `<img src="${src(v.art)}" alt="${v.name}" title="${v.name}">`).join('')}${!b.result && planFor(b.id) >= 0 ? '<small class="battle-plan">' + tactics[planFor(b.id, b.phase)] + '</small>' : ''}</header>
     ${!b.result ? btn(auto ? '停止自動' : '自動攻擊 <kbd>A</kbd>', 'auto', 'auto') : ''}
@@ -157,7 +197,7 @@ export function stage(b: Battle, page: Page, cmd: Command, boost: number, locked
         (
           t,
         ) => `<section><b>${t.name} ${t.kind === 'guardian' || t.kind === 'eclipse' ? b.phase + '/3' : bosses.includes(t.kind) ? b.phase + '/2' : ''}</b>　${t.hp}/${t.max}
-      ${bar(t.hp, t.max, 'red')}<span>${'◆'.repeat(t.shield) + '◇'.repeat(t.cap - t.shield)} <span class="weak">${t.weak.join('・')}</span></span><small>${warning(b, t)}</small></section>`,
+      ${bar(t.hp, t.max, 'red')}<span>${'◆'.repeat(t.shield) + '◇'.repeat(t.cap - t.shield)} <span class="weak">${t.weak.join('・')}</span></span><small>${t === boss && roots ? '根鬚減傷 · ' : t === boss && powered ? '號誌減傷 · ' : ''}${warning(b, t)}</small></section>`,
       )
       .join('')}</div>
     ${units}<div class="notice" role="status">${b.log.length > 1 ? '<span class="previous">' + b.log.at(-2) + '　／　</span>' : ''}${b.log.at(-1) || '星光與你同在'}</div>

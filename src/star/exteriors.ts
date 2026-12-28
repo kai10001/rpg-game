@@ -4,6 +4,7 @@ import { propModel } from '../prop-model';
 import type { Art } from '../prop-art';
 import type { Box, Light } from './landmarks';
 import { cell, height, maps, open, type MapId, type Structure } from './maps';
+import { whaleTower } from './whale';
 import { fronts, pine, clay } from './buildings';
 
 const beam = 0x452935,
@@ -46,6 +47,7 @@ export function exterior(
     half = w / 2;
   const floor = height(id, cell(x, z));
   parent.position.set(x, floor, z);
+  if (id === 'reach4') return whaleTower(box, parent, light, roof);
   const b = (
     u: number,
     y: number,
@@ -195,8 +197,14 @@ export function exterior(
           const a = (j * Math.PI) / 6;
           b(Math.sin(a) * 0.81, cy + Math.cos(a) * 0.81, v, 0.07, 0.19, 0.1, ivory, -2, 0, -a);
         }
-        b(0, cy + 0.35, v, 0.075, 0.72, 0.09, brass, -2);
-        b(0.22, cy + 0.18, v + 0.06, 0.075, 0.57, 0.09, brass, -2, 0, -0.87);
+        if (id === 'station') {
+          // One minute behind the 3:00 clock on the ticket office.
+          b(0.24, cy, v, 0.51, 0.085, 0.09, brass, -2);
+          b(-0.036, cy + 0.334, v + 0.08, 0.074, 0.68, 0.09, ivory, -2, 0, Math.PI / 30);
+        } else {
+          b(0, cy + 0.35, v, 0.075, 0.72, 0.09, brass, -2);
+          b(0.22, cy + 0.18, v + 0.06, 0.075, 0.57, 0.09, brass, -2, 0, -0.87);
+        }
       } else {
         b(0, cy, v, 0.82, 0.82, 0.15, pane, -2, 0, Math.PI / 4);
         b(0, cy, v + 0.12, 0.58, 0.58, 0.12, iron, -1, 0, Math.PI / 4);
@@ -362,7 +370,7 @@ export function exterior(
 }
 
 // Dinghies lie along the canal, outside the walkable bank and clear of the bridge.
-export function mooring(x: number, z: number, level: number, side: number, b: Box) {
+export function mooring(x: number, z: number, level: number, side: number, b: Box, oar = true) {
   const bank = x + side * 1.16;
   for (const i of sides) {
     b(bank, level + 0.11, z + i * 1.33, 0.21, 1.23, 0.21, beam);
@@ -378,6 +386,7 @@ export function mooring(x: number, z: number, level: number, side: number, b: Bo
     }
   }
   b(x, level + 0.06, z, 1, 0.19, 2.82, beam);
+  if (!oar) return;
   b(x - 0.22, level + 0.44, z, 0.09, 0.1, 2.23, ivory);
   b(x - 0.22, level + 0.44, z - 1.12, 0.22, 0.1, 0.47, honey);
   b(x + 0.21, level + 0.62, z + 0.77, 0.28, 0.44, 0.29, 0xffc67a, -2);
