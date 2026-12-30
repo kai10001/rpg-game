@@ -1,3 +1,14 @@
+import { vigilReports } from './vigil';
+import { recipeReports } from './recipe';
+import { flourReports } from './flour';
+import { alleyReports } from './alley';
+import { courtReports } from './court';
+import { passReports } from './pass';
+import { cedarReports } from './cedar';
+import { laundryReports } from './laundry';
+import { belfryReports } from './belfry';
+import { terraceReports } from './terrace';
+import { lakeReports } from './lake';
 import { freightReports } from './freight';
 import { waitingReports } from './waiting';
 import { switchReports } from './switchyard';
@@ -19,7 +30,7 @@ import type { State } from './state';
 import { scenes, nextTask, companions, locked, chapterBattles, personal } from './campaign';
 // Solved street devices stay in place and repeat their observation on inspection.
 export const dockReports: Record<string, string> = {
-  ...marketReports, ...hornReports, ...nurseryReports, ...rainReports, ...whaleReports, ...dykeReports, ...coalReports, ...baggageReports, ...mintReports, ...switchReports, ...waitingReports, ...freightReports,
+  ...marketReports, ...hornReports, ...nurseryReports, ...rainReports, ...whaleReports, ...dykeReports, ...coalReports, ...baggageReports, ...mintReports, ...switchReports, ...waitingReports, ...freightReports, ...lakeReports, ...terraceReports, ...belfryReports, ...laundryReports, ...cedarReports, ...passReports, ...courtReports, ...alleyReports, ...flourReports, ...recipeReports, ...vigilReports,
 };
 export const storyIds = [
   'intro',

@@ -1581,3 +1581,64 @@
 .duel.engine .actor.huge {
   height: min(32cqh, 21cqw);
 }
+
+/* The engraved scale and slots can be read without audio or colour. */
+.v3 .handiwork h2 { margin: .32em 0; }
+.v3 .handiwork p { margin: .5em auto; max-width: 28em; text-wrap: pretty; }
+.v3 .handiwork [role=status] { margin-top: .48em; font-size: .88em; color: #bde7dd; }
+.v3 .handiwork .retry { color: #ffd4a5; }
+.v3 .handiwork :is(.imprints,.graduations) {
+  margin: .75em auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .5em;
+  color: #f5c97e;
+  font-size: .95em;
+}
+.v3 .handiwork :is(.imprints,.graduations) span {
+  flex: 0 1 7em;
+  padding: .38em .08em;
+  background: #1a10266e;
+  border-block: 1px solid #d9ab644f;
+}
+.v3 .handiwork .graduations { gap: 0; align-items: stretch; font-variant-numeric: tabular-nums; }
+.v3 .handiwork .graduations span { color: #e3d6bc; padding-top: .74em; position: relative; }
+.v3 .handiwork .graduations span::before {
+  content: ''; position: absolute; top: 0; left: 50%; height: .38em; border-left: 1px solid #d9ab64;
+}
+.v3 .handiwork .graduations [aria-current] {
+  color: #ffe39d;
+  background: #9b602653;
+  border-color: #f7c069;
+  box-shadow: inset 0 0 1em #ffb63f26;
+}
+.v3 .handiwork .graduations [aria-current]::before {
+  transform: translateX(-50%); height: 0; border: .42em solid transparent; border-top-color: #ffe39d;
+}
+
+.v3 #vignette {
+  display: none;
+}
+.v3 .duel #world {
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 1;
+}
+.duel.lit .actor:not(.down) img,
+.duel.lit .actor:not(.down)::after {
+  visibility: hidden;
+}
+
+.v3 .paper input[data-occlusion="color"] {
+  height: 1.7em;
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+}
+.v3 .paper input[data-occlusion] + output {
+  min-width: 6.5em;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}

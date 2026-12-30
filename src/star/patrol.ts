@@ -1,3 +1,4 @@
+import { vigilPatrol } from './vigil';
 import type { Cell } from './maps';
 
 export function patrol(index: number, time: number) {
@@ -21,6 +22,41 @@ export function patrol(index: number, time: number) {
 // In tile units, so taps, the radar and contact encounters can all follow the same position.
 export function forestPatrol(id: string, home: Cell, time: number) {
   const { x, z } = home;
+  const shift = vigilPatrol(id,x,z,time);
+  if (shift) return shift;
+  if (id==='cordPage' || id==='saltCarrier' || id==='bowlPage') {
+    const pace = id==='saltCarrier' ? .54 : id==='cordPage' ? .63 : .78;
+    return {x:x+Math.max(-1.88,Math.min(1.88,2.6*Math.sin(time*pace))),z};
+  }
+  if (id==='raid21') return {x:x+1.43*Math.sin(time*1.28), z:z+.81*Math.sin(time*2.56)};
+  if (id==='stand21') return {x:x+1.75*Math.sin(time*.81), z:z+.8*Math.cos(time*.81)};
+  if (id==='raid22') return {x:x+1.72*Math.sin(time*.9),z:z+.87*Math.sin(time*1.8)};
+  if (id==='stand22') return {x:x+1.64*Math.sin(time*.83),z:z+.95*Math.cos(time*.83)};
+  if (id==='raid23') return {x:x+1.49*Math.sin(time*1.1),z:z+1.21*Math.sin(time*2.2)};
+  if (id==='stand23') return {x:x+2.45*Math.sin(time*.68),z:z+.42*Math.cos(time*.68)};
+  // A sack run pauses at each end. The crow picks through cinders below the hearth.
+  if (id === 'flourRunner') return { x: x + Math.max(-1.87, Math.min(1.87, 2.72*Math.sin(time*.61))), z };
+  if (id === 'raid20') return { x: x + 1.81*Math.sin(time*1.1), z: z + 1.17*Math.sin(time*2.2) };
+  if (id === 'stand20') return { x: x + 1.74*Math.sin(time*.76), z: z + .84*Math.cos(time*.76) };
+  if (id === 'sortRunner') return { x: x + Math.max(-1.73, Math.min(1.73, 2.42*Math.sin(time*.66))), z };
+  if (id === 'raid19') return { x: x + 1.58*Math.sin(time*1.16), z: z + .91*Math.sin(time*2.32) };
+  if (id === 'stand19') return { x: x + 1.91*Math.sin(time*.82), z: z + .84*Math.sin(time*1.64) };
+  // The sorter stops at each rack. The crab feeds along the grate, outside the public court.
+  if (id === 'pageTurner') return { x: x + Math.max(-1.8, Math.min(2.6, 3.1 * Math.sin(time * .58))), z };
+  if (id === 'raid18') return { x: x + 1.65 * Math.sin(time * 1.12), z: z - .53 + .53 * Math.cos(time * 2.24) };
+  if (id === 'stand18') return { x: x + 1.83 * Math.sin(time * .67), z: z + .78 * Math.sin(time * 1.34) };
+  if (id === 'raid17') return { x: x + 1.49 * Math.sin(time * 1.09), z: z - .47 + .45 * Math.cos(time * 2.18) };
+  if (id === 'stand17') return { x: x + 1.91 * Math.sin(time * .79), z: z + .78 * Math.sin(time * 1.58) };
+  if (id === 'raid16') return { x: x + 1.52 * Math.sin(time * 1.15), z: z + 1.14 * Math.sin(time * 2.3) };
+  if (id === 'stand16') return { x: x + 1.72 * Math.cos(time * .68), z: z + .83 * Math.sin(time * .68) };
+  if (id === 'raid15') return { x: x + 1.58 * Math.sin(time * 1.22), z: z + .82 * Math.sin(time * 2.44) };
+  if (id === 'stand15') return { x: x + 2.21 * Math.cos(time * .69), z: z + .86 * Math.sin(time * .69) };
+  if (id === 'raid14') return { x: x + 1.48 * Math.sin(time * 1.04), z: z + .83 * Math.sin(time * 2.08) };
+  if (id === 'stand14') return { x: x + 1.86 * Math.cos(time * .7), z: z + .72 * Math.sin(time * .7) };
+  if (id === 'raid13') return { x: x + 1.86 * Math.sin(time * .86), z: z + .79 * Math.sin(time * 1.72) };
+  if (id === 'stand13') return { x: x + 1.94 * Math.cos(time * .74), z: z + .84 * Math.sin(time * .74) };
+  if (id === 'raid12') return { x: x + 1.48 * Math.sin(time * .89), z: z + 1.32 * Math.sin(time * 1.78) };
+  if (id === 'stand12') return { x: x + 2.15 * Math.sin(time * .85), z: z + .96 * Math.cos(time * .85) };
   if (id === 'raid11') return { x: x + 1.38 * Math.sin(time * 1.37), z: z + 1.17 * Math.sin(time * 2.74) };
   if (id === 'stand11') return { x: x + 2.08 * Math.cos(time * .76), z: z + 1.31 * Math.sin(time * .76) };
   if (id === 'raid10') return { x: x + 1.5 * Math.sin(time * 1.08), z: z + .67 * Math.cos(time * 1.08) };
@@ -41,7 +77,7 @@ export function forestPatrol(id: string, home: Cell, time: number) {
   if (id === 'stand3') return { x: x + 1.85 * Math.sin(time * .78), z: z + .81 * Math.cos(time * .78) };
   if (id === 'raid2') return { x: x + 1.25 * Math.sin(time * 1.35), z: z + .84 * Math.sin(time * 2.7) };
   if (id === 'stand2') return { x: x + 1.36 * Math.cos(time * .73), z: z + .8 * Math.sin(time * .73) };
-  if (id === 'freightHand' || id === 'nightSweeper' || id === 'switchHand' || id === 'mintHand' || id === 'trunkHand' || id === 'coalHand' || id === 'lineHand' || id === 'pilotHand' || id === 'rainTailor' || id === 'waterHand' || id === 'cordHand') return { x: x + Math.max(-1.6, Math.min(1.6, 2 * Math.sin(time * .64))), z };
+  if (id === 'passPatrol' || id === 'cedarHand' || id === 'linenRunner' || id === 'bellRunner' || id === 'woolHand' || id === 'iceHand' || id === 'freightHand' || id === 'nightSweeper' || id === 'switchHand' || id === 'mintHand' || id === 'trunkHand' || id === 'coalHand' || id === 'lineHand' || id === 'pilotHand' || id === 'rainTailor' || id === 'waterHand' || id === 'cordHand') return { x: x + Math.max(-1.6, Math.min(1.6, 2 * Math.sin(time * .64))), z };
   if (id === 'raid1') return { x: x + 1.38 * Math.sin(time * 1.32), z: z + .88 * Math.sin(time * 2.64) };
   if (id === 'stand1') return { x: x + 1.42 * Math.sin(time * .81), z: z + .69 * Math.cos(time * .81) };
   if (id === 'scaleHand') return { x: x + Math.max(-1.5, Math.min(1.5, 1.95 * Math.sin(time * .61))), z };

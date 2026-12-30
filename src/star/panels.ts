@@ -1,3 +1,19 @@
+import { tiers, type Quality } from './hd2d/quality';
+import { ranges } from './hd2d/occlusion-data';
+import type { Visuals } from './hd2d/settings';
+import { houseJournal } from './housework-panel';
+import { shifts, vigilHands, vigilFoes } from './vigil';
+import { recipeHands, recipeFoes } from './recipe';
+import { bindingPath, plotPath, diningPath } from './recipe';
+import { flourPath } from './flour';
+import { alleyPath } from './alley';
+import { courtPath } from './court';
+import { passPath } from './pass';
+import { cedarPath } from './cedar';
+import { laundryPath } from './laundry';
+import { belfryPath } from './belfry';
+import { terracePath } from './terrace';
+import { lakePath } from './lake';
 import { freightPath } from './freight';
 import { waitingPath } from './waiting';
 import { switchPath } from './switchyard';
@@ -89,19 +105,24 @@ export function chart(s: State, layout: LayoutV2, id = s.location.map, points: S
   const m = maps[id],
     mark = waypoint(layout, s)?.id;
   const terrain = new Map<string, string>();
-  const path = id === 'reach11' ? freightPath : id === 'reach10' ? waitingPath : id === 'reach9' ? switchPath : id === 'reach8' ? mintPath : id === 'reach7' ? baggagePath : id === 'reach6' ? coalPath : id === 'reach5' ? dykePath : id === 'reach4' ? whalePath : id === 'reach3' ? rainPath : id === 'reach2' ? nurseryPath : id === 'reach1' ? hornPath : id === 'reach0' ? marketPath : id === 'spire' ? spirePath : id === 'dial' ? dialPath : id === 'vault' ? vaultPath : id === 'stacks' ? stacksPath : id === 'pipes' ? capePath : id === 'ridge' ? ridgePath : id === 'trail' ? trailPath : id === 'glen' ? glenPath : id === 'arch' ? archPath : id === 'quay' ? quayPath : id === 'locks' ? lockPath : id === 'station' ? stationPath : id === 'train' ? (_x:number,z:number)=>z===0 : undefined;
+  const shift = id.startsWith('reach') ? shifts[Number(id.slice(5))] : undefined;
+  const path = shift ? shift.walk : id === 'reach21' ? bindingPath : id === 'reach22' ? plotPath : id === 'reach23' ? diningPath : id === 'reach20' ? flourPath : id === 'reach19' ? alleyPath : id === 'reach18' ? courtPath : id === 'reach17' ? passPath : id === 'reach16' ? cedarPath : id === 'reach15' ? laundryPath : id === 'reach14' ? belfryPath : id === 'reach13' ? terracePath : id === 'reach12' ? lakePath : id === 'reach11' ? freightPath : id === 'reach10' ? waitingPath : id === 'reach9' ? switchPath : id === 'reach8' ? mintPath : id === 'reach7' ? baggagePath : id === 'reach6' ? coalPath : id === 'reach5' ? dykePath : id === 'reach4' ? whalePath : id === 'reach3' ? rainPath : id === 'reach2' ? nurseryPath : id === 'reach1' ? hornPath : id === 'reach0' ? marketPath : id === 'spire' ? spirePath : id === 'dial' ? dialPath : id === 'vault' ? vaultPath : id === 'stacks' ? stacksPath : id === 'pipes' ? capePath : id === 'ridge' ? ridgePath : id === 'trail' ? trailPath : id === 'glen' ? glenPath : id === 'arch' ? archPath : id === 'quay' ? quayPath : id === 'locks' ? lockPath : id === 'station' ? stationPath : id === 'train' ? (_x:number,z:number)=>z===0 : undefined;
   for (let z = -m.d; z <= m.d; z++)
     for (let x = -m.w; x <= m.w; x++) {
       const fill =
         water(id, x, z, s.flags)
-          ? id === 'dial' || id === 'spire' || id === 'reach7' || id === 'reach9' || id === 'reach10' || id === 'reach11' || (id === 'reach6' && z === -2) ? '#171930' : '#326384'
+          ? shift ? '#1b1738' : id === 'reach22' ? '#163b43' : id === 'reach21' || id === 'reach23' ? '#241933' : id === 'reach20' ? '#211937' : id === 'reach19' ? '#1c162e' : id === 'reach18' ? '#211a40' : id === 'dial' || id === 'spire' || id === 'reach7' || id === 'reach9' || id === 'reach10' || id === 'reach11' || id === 'reach16' || id === 'reach17' || (id === 'reach6' && z === -2) ? '#171930' : '#326384'
           : !open(id, { x, z, layer: 0 }, s.flags)
             ? '#263445'
             : path?.(x, z)
               ? '#967854'
               : steps(id) && z < -4
                 ? '#968e6c'
-                : id === 'dial' || id === 'spire' ? '#574e76' : id === 'stacks' || id === 'vault' ? '#534259' : '#52716c';
+                : shift ? (z < shift.stair ? '#675683' : '#4b5069')
+                : id === 'reach21' ? (Math.abs(z)<4?'#95576a':'#634463')
+                : id === 'reach22' ? (z<-4?'#316059':'#629261')
+                : id === 'reach23' ? (z>=3?'#92553f':'#684650')
+                : id === 'reach20' ? (z >= 2 ? '#a66c46' : x < 0 ? '#883d3b' : '#427477') : id === 'reach19' ? (z >= 2 ? '#815448' : '#655771') : id === 'reach18' ? (z >= 4 || x <= -4 ? '#89515a' : '#675d88') : id === 'reach17' ? (x < -3 ? '#786459' : '#7290b5') : id === 'reach16' ? (z < 0 ? '#859bb4' : '#8f6749') : id === 'reach15' ? (z < 0 ? '#758daa' : '#477b80') : id === 'reach14' ? (x>0 && z < -3 ? '#768aab' : '#53657d') : id === 'reach13' ? (z >= 3 ? '#698357' : z >= -2 ? '#48817a' : '#536687') : id === 'reach12' ? '#6391ae' : id === 'dial' || id === 'spire' ? '#574e76' : id === 'stacks' || id === 'vault' ? '#534259' : '#52716c';
       terrain.set(fill, (terrain.get(fill) ?? '') + `M${x - 0.5} ${z - 0.5}h1v1h-1Z`);
     }
   let shapes = Array.from(
@@ -120,7 +141,7 @@ export function chart(s: State, layout: LayoutV2, id = s.location.map, points: S
   }
   for (const p of points) {
     if (gone(s, p)) continue;
-    const moving = m.region === 'forest' && encounters[p.id] || p.id === 'netEcho' || p.id === 'shells' || p.id === 'silt' || p.id === 'baggageClerk' || p.id === 'smoke' || ['freightHand','raid11','stand11','nightSweeper','raid10','stand10','switchHand','raid9','stand9','mintHand','raid8','stand8','trunkHand','raid7','stand7','coalHand','raid6','stand6','lineHand','raid5','stand5','pilotHand','raid4','stand4','rainTailor','raid3','stand3','waterHand','raid2','stand2','cordHand','raid1','stand1','scaleHand','raid0','stand0','supper','stowaway','porter','soupRunner','windPack','frost','cliffFlock','gale','binder','spill','bookMoths','pagekeeper','remnant','starCrows','oilSlimes','eclipse'].includes(p.id);
+    const moving = m.region === 'forest' && encounters[p.id] || p.id === 'netEcho' || p.id === 'shells' || p.id === 'silt' || p.id === 'baggageClerk' || p.id === 'smoke' || [...vigilHands,...vigilFoes,...recipeHands,...recipeFoes,'flourRunner','raid20','stand20','sortRunner','raid19','stand19','pageTurner','raid18','stand18','passPatrol','raid17','stand17','cedarHand','raid16','stand16','linenRunner','raid15','stand15','bellRunner','raid14','stand14','woolHand','raid13','stand13','iceHand','raid12','stand12','freightHand','raid11','stand11','nightSweeper','raid10','stand10','switchHand','raid9','stand9','mintHand','raid8','stand8','trunkHand','raid7','stand7','coalHand','raid6','stand6','lineHand','raid5','stand5','pilotHand','raid4','stand4','rainTailor','raid3','stand3','waterHand','raid2','stand2','cordHand','raid1','stand1','scaleHand','raid0','stand0','supper','stowaway','porter','soupRunner','windPack','frost','cliffFlock','gale','binder','spill','bookMoths','pagekeeper','remnant','starCrows','oilSlimes','eclipse'].includes(p.id);
     shapes += `<circle ${moving ? 'data-patrol="' + p.id + '"' : ''} cx="${p.x}" cy="${p.z}" r="${p.id === mark ? 0.83 : 0.4}" fill="${p.id === mark ? '#ffcb55' : p.to ? '#f9f7cd' : encounters[p.id] ? '#f78470' : p.art === 'lamp' ? '#6af9ff' : '#e8d5b1'}" stroke="#182934" stroke-width=".15"><title>${p.name}</title></circle>`;
   }
   return `<svg class="chart" viewBox="${-m.w - 0.5} ${-m.d - 0.5} ${2 * m.w + 1} ${2 * m.d + 1}" aria-label="${m.name}">${shapes}
@@ -172,7 +193,7 @@ const labels: Record<keyof Settings, string> = {
   music: '配樂',
   fx: '動作音效',
   ambient: '環境音',
-  low: '輕盈畫質',
+  low: '畫質',
   still: '減少動態效果',
   safe: '低血量停止自動攻擊',
   large: '放大文字',
@@ -198,7 +219,7 @@ export function trailRecord(s: State) {
     <small>提示 ${j.hints} 次　·　敗北 ${j.losses} 次</small>
     </section>`;
 }
-export function menuContent(s: State, layout: LayoutV2, tab: Tab, h: Member, title: boolean, slot: number, live?: Site[]) {
+export function menuContent(s: State, layout: LayoutV2, tab: Tab, h: Member, title: boolean, slot: number, visual: Visuals, actual: Quality, live?: Site[]) {
   const id = h.id,
     statsNow = stats(s, h);
   switch (tab) {
@@ -482,6 +503,7 @@ export function menuContent(s: State, layout: LayoutV2, tab: Tab, h: Member, tit
       ${s.flags.includes('mural') ? '<p>壁畫：洛恩搬石，莉恩點燈。點選左下角隊員即可切換。</p>' : ''}
       <h3>支線　／　河床的匣子</h3><p>${s.flags.includes('bank') ? '已取得鏡湖耳環' : s.flags.includes('weir') ? '過西橋往北，找露出水面的匣子' : '調整水車擋板，讓河床露出來。'}</p>
       <h3>支線　／　一捧月露</h3><p>${s.flags.includes('cure') ? '已將月露草交給採藥人' : '月露草生在營地西側溪灘、獵舍下的泉邊和溪谷東岸，採齊後交給村東南藥圃的採藥人。　' + s.flags.filter((f) => /^herb\d/.test(f)).length + ' / 3'}</p>
+      ${houseJournal(s)}
       <h3>旅途回聲</h3>${
         s.flags.includes('mira')
           ? echoes(s)
@@ -508,18 +530,45 @@ export function menuContent(s: State, layout: LayoutV2, tab: Tab, h: Member, tit
           .join('') +
         '<p>重製版與舊版分開儲存，僅限此瀏覽器及相同網址來源。<a href="?legacy">舊版續玩 ↗</a></p>'
       );
-    case 'settings':
+    case 'settings': {
+      const o = visual.occlusion;
+      const adjust = (key: keyof typeof ranges, label: string, unit = '') => {
+        const [min, max] = ranges[key];
+        return `<label>${label}<input type="range" data-occlusion="${key}" min="${min}" max="${max}"
+          step="0.01" value="${o[key]}" data-unit="${unit}"><output>${o[key]}${unit}</output></label>`;
+      };
+      const quality = tiers[visual.quality].name + (actual === visual.quality ? '' : '（自動調為' + tiers[actual].name + '）');
+      const mode = !visual.post || visual.mode === 'off' ? '關閉' : visual.mode === 'tilt' ? '移軸'
+        : actual === 'low' ? '深度（低畫質使用移軸）' : '深度';
+      const slider = (key: 'strength' | 'timeOfDay', label: string) => {
+        const n = Math.round(visual[key] * 100);
+        return `<label>${label}<input type="range" data-visual="${key}" min="0" max="100" value="${n}"><output>${n}%</output></label>`;
+      };
       return (
         (Object.keys(labels) as (keyof Settings)[])
           .map((k) =>
-            typeof s.settings[k] === 'boolean'
+            k === 'low' ? btn(labels[k] + '<em>' + quality + '</em>', 'setting:low', 'list')
+            : typeof s.settings[k] === 'boolean'
               ? btn(labels[k] + '<em>' + (s.settings[k] ? '開啟' : '關閉') + '</em>', 'setting:' + k, 'list')
               : `<label>${labels[k]}<input type="range" data-volume="${k}" min="0" max="100" value="${s.settings[k]}"><output>${s.settings[k]}%</output></label>`,
           )
           .join('') +
+        btn('鏡頭演出<em>' + (visual.cinematic ? visual.reduced ? '已減少動態' : '開啟' : '關閉') + '</em>', 'visual:cinematic', 'list') +
+        btn('景深<em>' + mode + '</em>', 'visual:mode', 'list') +
+        slider('strength', '後製強度') + slider('timeOfDay', '時刻') +
+        btn('還原霧鐘村光影', 'visual:reset') +
+        '<h3>角色遮擋</h3>' +
+        btn('邊緣模式<em>' + (o.mode === 'dither' ? '網點' : '平滑') + '</em>', 'visual:cutMode', 'list') +
+        btn('網點錨定<em>' + (o.anchor === 'screen' ? '螢幕' : '世界') + '</em>', 'visual:anchor', 'list') +
+        adjust('strength', '遮擋強度') + adjust('holeRadius', '挖洞半徑', ' 倍身高') + adjust('falloff', '柔邊比例') +
+        adjust('fadeTime', '淡化時間', ' 秒') + adjust('roofTime', '屋頂淡化', ' 秒') +
+        btn('角色剪影<em>' + (actual === 'low' ? '低畫質停用' : o.silhouette ? '開啟' : '關閉') + '</em>', 'visual:silhouette', 'list') +
+        `<label>剪影顏色<input data-occlusion="color" type="color" value="${o.color}"></label>` +
+        btn('還原遮擋設定', 'visual:resetOcclusion') +
         (title ? '' : btn('儲存並返回標題', 'title')) +
         '<a href="?atlas">地圖編輯器 ↗</a>'
       );
+    }
     case 'help':
       return `<h3>穿過霧鐘村</h3><p>方向鍵或 WASD 移動。點地面走路，點名字自動靠近互動。觸控可在地面拖曳移動。按 E 或 Enter 互動，Esc 略過劇情、返回或暫停。Tab 切換帶隊。</p><p>M 開啟地圖，選地點尋路或接駁。J 查日誌，C 編隊，I 開啟行囊。在藍色星燈回復並記錄位置。第五名旅人加入後，在隊伍頁點選上陣或候補旅人，再指定交換對象。</p>
       <h3>星軌戰鬥</h3><p>選擇目標後會顯示預估傷害。每輪獲得 1 點星能，使用後下一輪停一次。最多消耗 3 點，強化兩級可額外削盾。破盾使敵人錯過一次行動，受傷增為 1.6 倍。</p>

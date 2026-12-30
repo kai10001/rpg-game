@@ -1,3 +1,7 @@
+import { workshops, houseLine, beginWork, operate, finishWork, type Trial } from './housework';
+import { workPanel } from './housework-panel';
+import { vigilFoes, vigilHands, vigilVisit } from './vigil';
+import { recipeHands, recipeFoes, recipeVisit } from './recipe';
 import '../style.css';
 import './theme.css';
 import './voyage.css';
@@ -33,6 +37,7 @@ import {
 } from './maps';
 import {
   fresh,
+  items,
   heroes,
   livingLeader,
   swapIn,
@@ -67,6 +72,9 @@ import {
   type Command,
 } from './battle';
 import { stage, animate, type Page as BattlePage } from './stage';
+import { occlusionDefaults } from './hd2d/occlusion-data';
+import { GameView } from './hd2d/game-view';
+import { preset, readVisuals, saveVisuals } from './hd2d/settings';
 
 const tales = script(story);
 const game = document.querySelector<HTMLElement>('#game')!;
@@ -95,6 +103,35 @@ let state = fresh(),
   selected: HeroId = 'lien',
   slot = 0;
 let world: Scene;
+let display: GameView;
+const visual = readVisuals(state.settings);
+let gui: import('lil-gui').default | undefined;
+function syncVisuals() {
+  state.settings.low = visual.quality === 'low';
+  state.settings.still = visual.reduced;
+  game.classList.toggle('reduced-motion', visual.reduced);
+  gui?.controllersRecursive().forEach(c => c.updateDisplay());
+}
+function storeVisuals() {
+  syncVisuals();
+  if (!saveVisuals(visual)) toast('無法儲存畫面偏好，本次遊玩仍會套用。');
+}
+async function toggleLensPanel() {
+  if (gui) return gui.show(gui._hidden);
+  const { lensPanel, occlusionPanel } = await import('./hd2d/debug');
+  gui = lensPanel(visual, preset, storeVisuals, toast, true);
+  gui.add(visual, 'post').name('後製');
+  gui.add(visual, 'mode', { 移軸: 'tilt', 深度: 'depth', 關閉: 'off' }).name('景深');
+  gui.add(visual, 'maxRotation', 0, 90, 1).name('戰鬥旋轉上限');
+  occlusionPanel(gui, visual.occlusion, display.occlusion.debug);
+}
+function battleSound(effect: string) {
+  if (effect === '出手') sound.tone(370, .22, 0, 'triangle');
+  else if (effect === '星燈破曉' || effect === '破盾') sound.bell(effect === '破盾' ? 990 : 523);
+  else if (['星光', '冰霜', '治療', '雷電'].includes(effect))
+    sound.tone(effect === '治療' ? 880 : 659, .35);
+  else sound.tone(effect === '火焰' ? 95 : 180, .35, 0, 'triangle');
+}
 let all: Site[] = [],
   look: Site | undefined,
   path: Cell[] = [],
@@ -111,6 +148,7 @@ let avoided = '';
 let talk: { id: string; pages: Page[]; n: number; done: () => void } | undefined;
 let history: number[][] = [];
 let digit = -1;
+let workTrial: Trial | undefined;
 let hint = 0,
   shop = false,
   battle: Battle | undefined,
@@ -180,7 +218,11 @@ function render() {
     (state.settings.large ? ' larger' : '') +
     (ending ? ' under-stars' : '') +
     (ending && (has('sunrise') || talk?.id === 'homecoming') ? ' dawn' : '');
-  canvas.style.visibility = mode === 'battle' || mode === 'title' || ending ? 'hidden' : 'visible';
+  if (mode !== 'battle' && canvas.parentElement !== game) {
+    display.arena.leave();
+    game.prepend(canvas);
+  }
+  canvas.style.visibility = mode === 'title' || ending ? 'hidden' : 'visible';
   track();
   near = '';
   let view = '';
@@ -221,7 +263,7 @@ function render() {
     const pattern = puzzleFor(look.id);
     const e = entryFor(look.id),
       inquiry = e?.beat === 'deduce' && cases[e.n];
-    view = inquiry
+    view = workTrial ? workPanel(workshops[maps[state.location.map].lot!],workTrial,maps[state.location.map].name) : inquiry
       ? `<section class="device inquiry" role="dialog">${btn('×', 'close', 'cross')}
       <small>${inquiry.investigator}　／　${inquiry.action}</small><h2>${inquiry.name}</h2>
       ${inquiry.clues.map(([name, text]) => '<p><b>' + name + '</b>　' + text + '</p>').join('')}
@@ -248,12 +290,13 @@ function render() {
       `<section class="curtain"><div class="book" role="dialog" aria-modal="true" aria-label="${titles[menu]}">
       <nav>${tabs.map((k) => btn(titles[k], 'menu:' + k, k === menu ? 'chosen' : '')).join('')}</nav>
       <main><header><h2>${titles[menu]}</h2><span>${state.gold} 星幣　${Math.floor(state.seconds / 60)} 分</span>${btn('×', 'close', 'cross')}</header>
-      <div class="paper">${menuContent(state, layout, menu, current(), title, slot, all)}</div></main></div></section>`;
+      <div class="paper">${menuContent(state, layout, menu, current(), title, slot, visual, display.budget.current, all)}</div></main></div></section>`;
   }
   const scroll = ui.querySelector('.paper,.device')?.scrollTop ?? 0;
   const focus = ui.querySelector<HTMLButtonElement>('.book button:focus,.device button:focus')?.dataset
     .action;
   ui.innerHTML = view;
+  if (mode === 'battle' && battle) display.arena.mount(ui.querySelector<HTMLElement>('.duel')!);
   const paper = ui.querySelector('.paper,.device');
   if (paper) paper.scrollTop = scroll;
   if (menu) ui.querySelector('.book nav .chosen')?.scrollIntoView({ inline: 'nearest', block: 'nearest' });
@@ -273,6 +316,7 @@ function explore(snap = false, persist = false) {
     forestTime = 0;
   }
   mode = 'explore';
+  workTrial = undefined;
   menu = undefined;
   talk = undefined;
   look = undefined;
@@ -388,15 +432,13 @@ async function action(c: Command) {
   busy = true;
   panel = 'main';
   boost = 0;
+  let skill = c.kind === 'skill' || c.kind === 'duo' || c.kind === 'echo';
   do {
     render();
-    sound.tone(370, 0.22, 0, 'triangle');
-    await animate(r.hits, state.settings.still, (effect) => {
-      if (effect === '星燈破曉' || effect === '破盾') sound.bell(effect === '破盾' ? 990 : 523);
-      else if (['星光', '冰霜', '治療', '雷電'].includes(effect))
-        sound.tone(effect === '治療' ? 880 : 659, 0.35);
-      else sound.tone(effect === '火焰' ? 95 : 180, 0.35, 0, 'triangle');
-    });
+    display.arena.start(r.hits, skill);
+    await animate(r.hits, state.settings.still, (effect, impact) =>
+      impact ? display.arena.impact(effect) : battleSound(effect));
+    skill = false;
     const transition = battle.phase !== r.battle.phase;
     battle = r.battle;
     if (transition) {
@@ -490,6 +532,319 @@ function interact(p: Site) {
     look = undefined;
     toast(text);
   };
+  const map = state.location.map, workshop = workshops[maps[map].lot ?? ''];
+  if (workshop && !p.to) {
+    const line = houseLine(workshop,p,state);
+    if (line) {
+      if (id === 'inspect-' + map && take(id)) {
+        world.build(state, all, false, layout.facades);
+        save();
+      }
+      return p.detail ? say(line) : dialogue('note', () => explore(), [[p.name, line]]);
+    }
+    if (id === 'work-' + map) {
+      if (!has('inspect-' + map)) return say('工具旁夾了一張小紙條。「動手以前，先看看' + site('inspect-' + map)!.name + '。」');
+      workTrial = beginWork(workshop);
+      mode = 'puzzle';
+      render();
+      return;
+    }
+  }
+  const visit = vigilVisit(p,state.flags) ?? recipeVisit(p,state.flags);
+  if (visit) {
+    if (visit.flag && take(visit.flag) && visit.item !== undefined) state.bag[visit.item]++;
+    const leave = () => explore(false,!!visit.flag);
+    return p.detail ? say(visit.line,leave) : dialogue('note',leave,[[p.name,visit.line]]);
+  }
+  if (id === 'inspect-room-reach20-10--5' && p.detail) {
+    if (has('proofHome')) return say('桌角多了一張畫。媽媽拿著紅筆，豆豆坐在她膝上，兩個人的笑臉都歪向同一邊。');
+    if (has('proofCool')) return say('紅筆壓著一張便條。「豆豆在南邊茶桌旁等我。謝謝你，終於有一張能讓她自己拿了。」');
+    if (has('proofBag')) return say('厚布裡的紙還在燙。順著東階往南，晾架上有一枚紅夾子。');
+    take('proofBag');
+    return say(p.detail.text + '　你用厚布墊著紙拿起來。背面有行小字。「給豆豆的，先掛到南階下那枚紅夾子上吹涼。」', () => explore(false,true));
+  }
+  if (id === 'proofClip' && p.detail) {
+    if (has('proofHome')) return say('紅夾子下掛著兩隻洗乾淨的隔熱手套。一大一小，小的那隻有一根手指補了三回。');
+    if (has('proofCool')) return say('摸摸紙角，和手心一樣溫。往西南走幾步，豆豆在茶桌旁等著。');
+    if (!has('proofBag')) return say(p.detail.text + '　沿著東階上去，校樣印刷間的窗邊也露出了一截紅筆。');
+    take('proofCool');
+    return say('紙夾一合，熱氣就從笑臉的嘴裡呼了出來。等到最後一縷散盡，你取下校樣。背面那個名字，剛好能讓茶桌旁的孩子自己念出來。', () => explore(false,true));
+  }
+  if (id === 'proofChild' && has('proofCool') && !has('proofHome')) {
+    take('proofHome');
+    state.bag[1]++;
+    return dialogue('note', () => explore(false,true), [[p.name,'豆、豆。是我耶！媽媽每天只把印錯的帶回家，今天終於有一張是特地印給我的。'],
+      ['旁白','豆豆把紙對摺，讓笑臉露在口袋外面。她踮起腳，把茶桌上那瓶星泉水遞給你。']]);
+  }
+  if (id === 'pressBaker' || id === 'flourRunner' || id === 'proofChild') {
+    const line = id === 'pressBaker'
+      ? has('vow3-0') ? '七個人輪流寫的「放涼」，最後一筆是小指頭抹的。這回我一筆都沒擦。'
+        : has('vow3-1') ? '我把鉛筆綁在書脊上。客人從前問一斤粉配多少水，今天問我，能不能多留兩頁。'
+        : has('middle20') ? '送紙橋放平了。從西爐推過去，紙上的麵包剛好涼到能校字。'
+        : '西階前的冷卻槽卡了冰，紙一出滾筒就鼓起來。先給我把那槽冰推開，當心爐灰裡啄食的烏鴉。'
+      : id === 'flourRunner'
+        ? has('sortHome') ? '今天的飯盒上有個「家」，還沾了一粒米。麥嬸說牠吃過飯，自己跑回字盤去了。'
+          : has('raid20') ? '總算能掃爐灰了。上回師傅借我一把掃帚，掃出三行烤焦的食譜。'
+          : '一袋送去揉麵，一袋留著上紙。要是扛錯了，明早的麵包掰開來會有頁碼。'
+        : has('proofHome') ? '今天換我在背面畫媽媽。等她下工，我把這一面先給她看。'
+          : has('proofBag') ? '還在冒煙呢。媽媽說，那邊架子上的紅夾子會幫忙吹。'
+          : '媽媽在東階上那間屋子改錯字。她說要把我的笑臉印在第一張上，妳看，這邊的嘴角比較高。';
+    return dialogue('note', () => explore(), [[p.name,line]]);
+  }
+  if (id === 'inspect-room-reach19--10-4' && p.detail) {
+    if (has('sortHome')) return say('「家」字在自己的格子裡睡著了。那枚扶正的「門」靠在旁邊，像替它留了一條縫。');
+    if (has('sortFound')) {
+      take('sortHome');
+      state.bag[2]++;
+      return say('你把「門」扶正。「家」蹬掉腳上的飯粒，自己爬回了格子。抽屜裡有一朵壓平的復甦花，紙條寫著「謝謝替我送牠回來的人」。', () => explore(false,true));
+    }
+    take('sortLoan');
+    return say(p.detail.text + '　「門」的底面黏著半張飯票。順著小腳印，去東邊飯攤的蒸籠找找。', () => explore(false,true));
+  }
+  if (id === 'warmSort' && p.detail) {
+    if (has('sortFound')) return say('每個盒蓋都多了個歪歪的「家」。' + (has('sortHome') ? '麥嬸把最上面那盒留給了送字的學徒。' : '小鉛字在掌心直打呵欠，帶牠回西邊排字鋪的字盤吧。'));
+    if (!has('sortLoan')) return say(p.detail.text + '　麥嬸壓低聲音。「借了哪一個字，西邊排字鋪會留記號。」');
+    take('sortFound');
+    return say('你拿半張飯票輕輕一搔，「家」就從蒸籠下鑽了出來。牠在盒蓋上跳了一圈，替每一份「帶回」補上最後一個字。送牠回排字鋪吧。', () => explore(false,true));
+  }
+  if (id === 'sortMaster' || id === 'sortRunner' || id === 'riceSeller') {
+    const line = id === 'sortMaster'
+      ? has('stand19') ? '我把版繩重新打了結。明早開工之前，先給這雙磨破的手套也補兩針。'
+        : has('deduce19') ? '鉛框要綁緊。北邊版架傳來啪的一聲，就知道那畜生又在磨牙了。'
+        : '鋪前的鉛框，櫃邊的殘模，再對照飯攤的舊菜單。湊齊了，拿到渠邊的揀字臺給我瞧瞧。'
+      : id === 'sortRunner'
+        ? has('sortHome') ? '家字回來了！師傅說，以後把飯送來就好，別讓整排鉛字自己去吃。'
+          : has('middle19') ? '水壓把東橋托起來了。現在我能推著整版字上北臺，再也不怕掉一個「不」了。'
+          : '重的版車得走東橋，走路倒是西邊石階快。師傅叫我回鋪裡查查，今天誰借了字沒還。'
+        : has('sortFound') ? '上回印成「帶回」，好多人走到巷口又把飯盒帶回來。這次總算能吃口熱飯了。'
+          : has('printReturned') ? '陶伯來教我做餅了。問他多少鹽，他就把女兒的手印攤給我看。你瞧，那邊飯盒也少了個字。'
+          : '東頭晾紙用的是麵糊，天一黑就招燐蛾。聞見一股甜味可別往那邊跑，吃的在我這兒。';
+    return dialogue('note', () => explore(), [[p.name,line]]);
+  }
+  if (id === 'courtClerk' || id === 'pageTurner') {
+    const line = id === 'courtClerk'
+      ? has('tell18') ? '盆裡的字我替妳看著。往北上活字巷，假如有鉛字跟出來，別踩到牠的小腳。'
+        : has('stand18') ? '司夜人終於肯歇一歇了。把冰槽裡的字收齊，替我看看北邊盆裡接住了什麼。'
+        : has('raid18') ? '泥甲走了，去北邊把散字送回盆裡吧。過月門前小聲點，司夜人最愛偷人家話尾那幾個字。'
+        : has('middle18') ? '橋東攔墨，北坡接字。泥甲一吸水，雨就往上飛。等牠換氣再去水尺旁取藥。'
+        : '傘留在南邊，書給我。借書證擱在池邊瀝水，登完西邊的簿子，走浮蓮橋送書最省力。'
+      : has('printReturned') ? '陶伯叫我也印一個。我的手掌大概得占掉半頁，哪還寫得下食譜呀。'
+        : has('printSaved') ? '我用兩張薄紙墊著手印，晾乾也不會蹭掉。快拿給陶伯看吧。'
+        : '濕紙要從背面吸水，萬一把人家的批註也吸走就糟了。架子前面還夾著兩張等人認領的食譜。';
+    return dialogue('note', () => explore(), [[p.name, line]]);
+  }
+  if (id === 'waitingCook') {
+    if (has('printReturned')) return say('陶伯伸手比了比。「她現在一小撮，就夠我炒兩盤菜了。」他用油紙把那一頁仔仔細細包了起來。');
+    if (!has('printSaved')) {
+      take('printAsked');
+      return say('「我女兒五歲時問，一小撮有多少？我讓她把沾了麵粉的手按在書上。」陶伯望著西邊的晾架。「能幫我找回那頁嗎？那個印子可別擦掉。」', () => explore(false,true));
+    }
+    take('printReturned');
+    state.bag[1]++;
+    return say('「五根指頭一根也沒少。明天她回來，我再讓她按一次。」陶伯把食譜攤在長凳上，分你一瓶星泉水。', () => explore(false,true));
+  }
+  if ((id === 'plumLeaf' || id === 'jadeLeaf') && p.detail) {
+    if (id === 'jadeLeaf' && has('printSaved')) return say(has('printReturned')
+      ? '青瓷夾空了。晾線下，幾顆麵粉粒還黏著一小片糖霜。' : '手印已經護好了，拿給南邊等書的陶伯吧。');
+    if (!has('printAsked')) return say(p.detail.text + '　頁角留著一行字，「認領請到南邊長凳」。');
+    if (id === 'plumLeaf') return say(p.detail.text + '　架底傳來一聲「喵」。');
+    take('printSaved');
+    return say(p.detail.text + '　你在背面墊了吸水紙，阿箋鬆開青瓷夾。拿回南邊長凳給陶伯吧。', () => explore(false,true));
+  }
+  if (id === 'inspect-room-reach17--10--5' && p.detail) {
+    take('flagPattern');
+    return say(p.detail.text + (has('arrowHome') ? '　旗桿旁晾著剛脫下來的兩雙雪靴。' : '　西坡岔路那面紅旗也是這樣縫的。'), () => explore(false,true));
+  }
+  if (id === 'turnFlag' && p.detail) {
+    if (has('arrowHome')) return say('箭頭朝著哨屋，沿路一盞盞暖燈都亮了。' + (has('fireShift') ? '雪裡多了兩行交錯的腳印。' : '去問桑婆婆，最後一班巡旗人都回來了嗎？'));
+    if (!has('flagPattern')) return say(p.detail.text + '　坡上哨屋裡還收著一面舊旗。');
+    take('arrowHome');
+    world.build(state, all, false, layout.facades);
+    return say('你照著哨屋裡的舊旗把紅布翻過來。雪霧裡有兩點微光拐了彎，順著箭頭，一前一後往暖爐去了。', () => explore(false,true));
+  }
+  if (id === 'passWatch' && has('arrowHome') && !has('fireShift')) {
+    take('fireShift');
+    state.bag[2]++;
+    return dialogue('note', () => explore(false,true), [[p.name, '那兩個傻孩子差點摸到斷崖去。幸好，還認得我縫的箭頭。喏，這朵復甦花給你，縫在領子裡，不怕凍。']]);
+  }
+  if (id === 'passWatch' || id === 'passPatrol' || id === 'passPorter') {
+    const line = id === 'passWatch'
+      ? has('fireShift') ? '爐上兩碗湯都喝乾了。明天我再縫兩面紅旗，讓他們自己去插。' : '兩個換班的孩子還沒回來。進屋瞧瞧床邊的路旗，能幫我把岔路口那面也翻過來嗎？'
+      : id === 'passPatrol'
+        ? has('last17') ? '白旗上去了！最後那個結得親手摸，手套借你放在我這兒。'
+          : has('middle17') ? '橋已經接上北崖了。繩子上有兩種結，大的可以扶，小的是給人讀的。'
+          : '想上隘頂就沿西坡紅白樁走，經哨屋上石階。東壁的短橋得先照著刻痕重新打結。'
+        : has('sledHome') ? '小棠說修好滑條的人會經過這裡。那車炭一塊也沒落下，夠哨屋燒到開春。'
+          : has('vow2-1') ? '光鏡一閃，我就把炭筐放下來。東壁那道霧會學人揮手，只有鏡光騙不了人。'
+          : '觸板從靴底敲了兩下，我就停步了。東壁那個影子還在走，腳底下卻沒有印子。';
+    return dialogue('note', () => explore(), [[p.name, line]]);
+  }
+  if (id === 'sledKid') {
+    if (has('sledHome')) return say('小棠把繩圈套在手腕上，拉了兩步，又蹲下來看雪地。兩道細痕一樣深。');
+    if (!has('sledFixed')) {
+      take('sledAsked');
+      return say(has('sharedGrip')
+        ? '「那把鉗子要兩個人握？我去扶滑條，你幫我壓鉚釘！」小棠指著西邊的紅雪橇。'
+        : '「我要給哨屋送炭，雪橇卻老往左轉。阿榫說要兩個人才修得好。你能去東邊木器間看看他的鉗子嗎？」', () => explore(false,true));
+    }
+    take('sledHome');
+    state.bag[0]++;
+    return say('「下面這一排兩個小圓點，是咱倆的記號。」小棠從炭袋裡掏出一瓶還溫著的月露藥，塞進你手裡。', () => explore(false,true));
+  }
+  if (id === 'inspect-room-reach16-10-4' && p.detail) {
+    take('sharedGrip');
+    return say(p.detail.text + (has('sledFixed') ? '　鉗口還黏著一片紅漆。' : '　兩隻手疊在一起，才壓得緊滑條上的鉚釘。'), () => explore(false,true));
+  }
+  if (id === 'redSled' && p.detail) {
+    if (has('sledFixed')) return say(has('sledHome') ? '紅雪橇往靜雷隘口去了。架子上只剩換下的滑條，兩個舊鉚釘排得整整齊齊。' : '新滑條已經裝好了，去候修席告訴小棠吧。');
+    if (!has('sledAsked') || !has('sharedGrip')) return say(p.detail.text + (has('sledAsked') ? '　木器間有把刻著兩個姓的鉗子。' : '　座板刻了個「棠」字。'));
+    take('sledFixed');
+    world.build(state, all, false, layout.facades);
+    const kid = world.actors.get('sledKid'), seat = kid?.position.clone();
+    kid?.position.set(p.x - 1.45, .94, p.z);
+    return say('小棠用膝蓋頂著新滑條，把手搭上你的手背。喀、喀，兩枚鉚釘平了。你們把雪橇翻回來，裝上第一袋炭。', () => {
+      if (kid && seat) kid.position.copy(seat);
+      explore(false,true);
+    });
+  }
+  if (id === 'cedarMaster' || id === 'cedarHand') {
+    const line = id === 'cedarMaster'
+      ? has('tell16') ? '從前那兩個孩子一趴在雪地上畫畫，我就知道，晚飯又要涼了。'
+        : has('deduce16') ? '西頭收舊件，東頭試音。吵的和靜的得隔座谷。把西邊橋燈點齊，省得扛著老銅管繞下來。'
+        : '拿音叉去西邊試鹽沙，對照北邊木框留下的圈數，再去東邊布包挑齒。試敲時躲開屋簷，當心落雪。'
+      : has('sledFixed') ? '我聽見兩下，一下不多一下不少。師傅頭回教我，也是這樣按著我的手。'
+        : has('vow2-1') ? '分臺的光照過來，先照到門口的小鏡子。我在屋裡低著頭刨木頭，手背也看得見。'
+        : '師傅把觸板接到門前了。就算屋裡鋸木聲再響，光靠腳底也知道該停工了。';
+    return dialogue('note', () => explore(), [[p.name, line]]);
+  }
+  if (id === 'seamChild') {
+    if (has('quiltHome')) return say('小緋把棉被捲起來，特意留了有結的那角在外頭。「這樣奶奶一伸手就摸得到。」');
+    if (!has('quiltFound')) {
+      take('quiltAsked');
+      return say(has('twinKnots')
+        ? '「兩個結，跟奶奶教我打的一樣！花被晾在渠對岸，兩條看起來一模一樣。你能摸摸被角嗎？」'
+        : '「奶奶看不清了，找被子都用摸的。她的布籤掉了，幫我到東邊縫紉籃裡找找好嗎？她是羊毛梯田的。」', () => explore(false, true));
+    }
+    take('quiltHome');
+    state.bag[1]++;
+    return say('小緋把布籤縫回被角，每一針都拉得很緊。「下次就不會掉了。奶奶說這瓶星泉水給幫忙的人。」', () => explore(false, true));
+  }
+  if (id === 'clothTags' && p.detail) {
+    if (has('quiltHome')) return say('籃子裡多了一張摺好的紙。兩個並排的繩結旁，畫著一張笑臉。');
+    take('twinKnots');
+    return say(p.detail.text + '　「羊毛梯田」的布籤上有兩個並排的小結。' + (has('quiltAsked') ? '去北岸的花被上找同樣的記號吧。' : '旁邊繡了小緋的名字。'), () => explore(false, true));
+  }
+  if ((id === 'eastQuilt' || id === 'westQuilt') && p.detail) {
+    if (id === 'eastQuilt' && has('quiltFound')) return say('晾索上只剩兩枚木夾。' + (has('quiltHome') ? '一隻小鳥站在中間。' : '把花被送回南岸給小緋吧。'));
+    if (!has('quiltAsked') || !has('twinKnots') || has('quiltFound')) return say(p.detail.text);
+    if (id === 'westQuilt') return say(p.detail.text + '　跟布籤上的結不同。東邊還有一條花被。');
+    take('quiltFound');
+    return say(p.detail.text + '　你把布籤和被角疊起來，兩個結恰好對上。收下花被，拿回南岸給小緋吧。', () => explore(false, true));
+  }
+  if (id === 'washKeeper' || id === 'linenRunner') {
+    const line = id === 'washKeeper'
+      ? has('tell15') ? '那條床單我沒洗過。每年只幫她把褪色的手印外面，再多縫一圈。'
+        : has('first15') ? '西邊的烘燈亮了，床單總算能翻面了。等風小一點，去北岸看看那些線頭吧。'
+        : '先在木槽搓掉泥，再到水車邊漂乾淨。西邊烘衣架的燈只敢留一盞，亮多了就招燐蛾。'
+      : has('stand15') ? '風停了。剛才晾索上明明只有一個人的影子，收下來的衣服卻有兩件。'
+        : has('last15') && has('middle15') && has('raid15') ? '衣夾都收齊了，北邊舊索上怎麼還有手在拉？'
+        : has('middle15') ? '西橋能推車了！上去就是收夾臺，交夜班前得照簿子把衣夾各歸各位。'
+        : has('vow2-0') ? '腳底震了兩下，我就把車停了。西橋的軌道全是冰，得先抱著衣服走東階。'
+        : '分臺的光照到衣車上，我才看到西橋軌道裡的冰。現在過渠得走東邊的石階。';
+    return dialogue('note', () => explore(), [[p.name, line]]);
+  }
+  if (id === 'flagChild') {
+    if (has('lunchHome')) return say('小禾把空飯筒貼在耳邊。「爹說他吃過了。你聽，連一粒米都沒剩。」');
+    if (!has('lunchSent')) {
+      take('lunchPacked');
+      return say(has('softRing')
+        ? '「你也知道怎麼讓飯筒安靜啦！可以幫我沿橋頭南邊的送飯索，把午飯送到谷底嗎？」'
+        : '「爹在谷底巡燈。送飯索一動，鐵飯筒就撞得叮噹響。雪這麼厚……西北試響間裡的銅環怎麼就不響呢？」', () => explore(false, true));
+    }
+    take('lunchHome');
+    state.bag[0]++;
+    return say('小禾踮起腳數著旗角。「一短一長，爹吃飽了！」空飯筒裡還有一瓶用布包好的月露藥，瓶上寫著「給送飯的人」。', () => explore(false, true));
+  }
+  if (id === 'inspect-room-reach14--10--5' && p.detail) {
+    take('softRing');
+    return say(p.detail.text + (has('lunchSent') ? '　籃子裡又補上了兩片洗過的袖口。' : '　旁邊的碎布籃寫著「送飯筒也裹兩層，布頭自取」。'), () => explore(false, true));
+  }
+  if (id === 'lunchCable' && p.detail) {
+    if (has('lunchSent')) return say(has('lunchHome') ? '繩鉤上晾著兩片袖口，遠處的紅旗還在搖。' : '飯筒裡有東西。把它拿給南邊等旗的小禾吧。');
+    if (!has('lunchPacked')) return say(p.detail.text + '　南邊有個孩子一直往這兒看。');
+    if (!has('softRing')) return say('鐵筒一碰繩鉤就響。先去西北的試響間，看看敲鐘人怎麼裹住銅環。');
+    take('lunchSent');
+    world.build(state, all, false, layout.facades);
+    return say('舊袖口繞兩圈，飯筒悄悄滑進雲裡。過了一會兒，谷底升起一面紅旗。拉回來的飯筒輕了好多。', () => explore(false, true));
+  }
+  if (id === 'bellRunner' || id === 'bellKeeper') {
+    const line = id === 'bellRunner'
+      ? has('vow2-1') ? '光一直閃到南坡最後一戶。那家把鍋蓋擦得好亮，也照了一下回來。'
+        : has('vow2-0') ? '我把靴子脫了。北坡那邊醒來的人，正用腳跟一個個報數。'
+        : has('stand14') ? '只剩一小段銅線。鐘下的觸板和南坡的光鏡，得挑一邊接。'
+        : has('raid14') ? '從工具桌右邊上石階。司夜人還守著鐘下的觸板，當心牠的提燈。'
+        : has('middle14') ? '配重槽一沉，橋就穩了。我每天去東邊換銅管，最怕泥甲聞到銅鏽。'
+        : '我走北面舊橋巡線。背著一捆銅管走那麼多石階，真想快點修好東邊的跨谷橋。'
+      : has('tell14') ? '以前我一個人值夜，天亮才有人來接班。今天山谷裡回了這麼多聲，我捨不得睡了。'
+        : '七年前，鐘響得比雪慢。後來南坡改用鏡子，北坡的孩子腳下多了塊板。試響間裡還留著最後一口能敲的鐘。';
+    return dialogue('note', () => explore(), [[p.name, line]]);
+  }
+  if (id === 'woolKid') {
+    if (has('mittensHome')) return say('莓子把兩手合在羊耳邊，悄悄給牠看掌心那兩顆小星星。');
+    if (!has('spareMitten')) {
+      take('mittSize');
+      return say('莓子把右手往袖口裡縮。「趕羊時丟了一隻手套。東邊織坊有個剩線籃，能幫我找一隻嗎？掌心有顆黃星星的。」', () => explore(false,true));
+    }
+    take('mittensHome');
+    state.bag[2]++;
+    return say('右手剛好合身。莓子伸出兩個暖烘烘的拳頭，讓你猜復甦花藏在哪一邊。猜錯了，一樣送你。', () => explore(false,true));
+  }
+  if (id === 'inspect-room-reach13-10-4' && p.detail) {
+    if (!has('mittSize')) return say(p.detail.text);
+    if (!take('spareMitten')) return say(has('mittensHome') ? '籃子裡又多了半束紅線，紙條上歪歪斜斜地寫著「莓子也留一點」。' : '紙條上畫著一隻小羊。把手套送給西邊牧場的莓子吧。');
+    return say(p.detail.text + '　翻到籃底，一隻小右手套的黃星星正好落在你掌心。', () => explore(false,true));
+  }
+  if (id === 'woolHand' || id === 'cradleKeeper') {
+    const line = id === 'woolHand'
+      ? has('last13') ? '上游來水了！這批洗乾淨的毛，明早就能紡成線。'
+        : has('stand13') ? '羊角石像歇下了。東北的引水管還堵著，洗毛槽裡一點水也沒有。'
+        : has('middle13') ? '橋架好了。過橋往右走，帶羊角的石像守著舊水道。'
+        : has('deduce13') ? '先上西坡清掉攔木閘前的落木。要去上層修水渠，兩邊都有石階，中間還有座吊橋。'
+        : '羊毛在西邊剪，送上坡洗淨，晾乾才送進東邊織坊。架上的毛線可別收，那是小床的耳朵。'
+      : has('tell13') ? '伊朵睡過的那張床，每年都要換一根新線。那孩子每次回來都會拉兩下。'
+        : has('deduce13') ? '這是孩子頭一回自己報平安。以前總得我握著他的小腳，替他敲第二下。'
+        : '我守著床，你去摸摸西坡的羊角，再翻翻織坊前的手札。最後順著三束線找到每個結，手指比眼睛準。';
+    return dialogue('note', () => explore(), [[p.name,line]]);
+  }
+  if (id === 'iceFisher') {
+    if (has('iceReply')) return say('冬姨把手指搭在繩上，笑了。「兩下，又多一下。阿穗催我回去吃飯呢。」');
+    if (has('iceSignal')) return say('「東頭那個學鼓的就是我女兒。幫我看看，她把手放在繩上了嗎？」');
+    take('iceKnots');
+    return say('「我拉了半天，東頭的旗子都沒動。麻煩把旁邊滑輪上的冰敲掉，再照繩結的數目拉兩下。兩下就是報平安。」', () => explore(false,true));
+  }
+  if (id === 'iceLine' && p.detail) {
+    if (!has('iceKnots')) return say(p.detail.text);
+    if (!take('iceSignal')) return say(has('iceReply') ? '繩上傳回兩下，又輕輕跳了一下。' : '兩面小旗都立起來了。東頭的孩子把手伸向紅繩。');
+    world.build(state, all, false, layout.facades);
+    return say('你用木柄輕敲滑輪，碎冰落下。照著兩個繩結拉了兩下，東岸的小紅旗跟著跳了兩回。', () => explore(false,true));
+  }
+  if (id === 'drumPupil') {
+    if (!has('iceSignal')) return say('「風大的時候，娘都用繩子跟我說話。今天一早出去冰釣，西岸那頭就再也沒動過。」');
+    if (!take('iceReply')) return say('阿穗一隻手練鼓，一隻手還握著繩。這兩種拍子她從來沒弄混過。');
+    state.bag[0]++;
+    return say('「兩下，娘平安！」阿穗拉了兩下，想了想又補一下。「這下是喊她回來吃飯。」她把暖在掌心的月露藥塞給你。', () => explore(false,true));
+  }
+  if (id === 'iceHand') {
+    const line = has('tell12') ? '今年開春，我想把這段鼓譜織在手套上。山那邊的孩子也能摸著學。'
+      : has('stand12') ? '北臺安靜了。去臺前那面小鼓試試，這回把手掌貼平。'
+      : !has('see12') ? '走到木棧道盡頭，手按在鼓皮上。指尖要是跳了一下，就知道魚醒了。'
+      : !has('first12') ? '魚只沿著薄冰走，人得繞岸。東邊試冰石上，亮起來的印子才是巡冰班走的路。'
+      : !has('raid12') ? '東岸那盞巡燈還在走，可這一班的人早回來了。'
+      : !has('middle12') ? '去東橋頭把巡夜簿補齊吧。人到齊了才能放橋，七年前就立了這條規矩。'
+      : !has('last12') ? '沿木橋去西岸，找那座嵌著星星的石盤。從前湖上的鼓手都靠它定拍。'
+      : '北邊兩排風管之間，那個舉槌的人影又回來了。每捶一下，冰就多裂一道。';
+    return dialogue('note', () => explore(), [[p.name,line]]);
+  }
   if (id === 'inspect-room-reach11--10-4' && p.detail) {
     if (has('peachesLoaded')) return say('調度員在貨單上補了兩個小小的紅圈。背面寫著「到了灰港，先卸桃子，再卸煤」。');
     if (!take('peachBill')) return say('「兩袋煤改裝兩筐桃，車鉤旁墊稻草。」東頭的果農留了指印。');
@@ -985,6 +1340,12 @@ function interact(p: Site) {
     arrive(p.to, true);
     return;
   }
+  if (id === 'see21' && has('middle21')) return block('翻過去的紙又乖乖待在原處。兩股棉線一長一短，像大手牽著小手。');
+  if (id === 'see22' && has('tell22')) return block('鹽罐輕了一點。罐底有兩個字沒被帶走。「師傅」。');
+  if (id === 'see23' && has('tell23')) return block('缺口補好了。長桌上擺著兩個乾淨的碗，下一個來的人也有位子坐。');
+  if (id === 'see20' && has('tell20')) return block(has('vow3-0') ? '七種筆跡在紙上擠成一團。最後一筆寫著「放涼了再給孩子」。' : '新紙一張張滑出來。小小的鉛筆擱在紙邊，等下一個人拆開。');
+  if (id === 'see19' && has('tell19')) return block('牆邊只剩一對小腳印。另一對從北邊追上來，兩行並成一行，往印刷間去了。');
+  if (id === 'last19' && has('stand19')) return block('新綁的版繩繃得筆直，紅線沒有再斷。');
   const report = dockReports[id];
   if (report && has(id)) return block(report);
   if (locked(state, id)) return block('目前目標 · ' + goal(state)[1]);
@@ -1008,7 +1369,7 @@ function interact(p: Site) {
       } else explore(false, true);
     };
     // Reveal the scene alongside the narration, before committing the story.
-    if (id === 'tell9' || id === 'tell10' || id === 'tell11') world.build({ ...state, flags: [...state.flags, id] }, all.filter(site => site.id !== id), false, layout.facades);
+    if ((beat==='tell' && n>=24) || id === 'tell9' || id === 'tell10' || id === 'tell11' || id === 'tell13' || id === 'tell16' || id === 'tell17' || id === 'tell18' || id === 'tell19' || id === 'tell20' || id === 'tell21' || id === 'tell22' || id === 'tell23') world.build({ ...state, flags: [...state.flags, id] }, all.filter(site => site.id !== id), false, layout.facades);
     return dialogue(id, finishScene, conversation(state, n, beat));
   }
   if (id.startsWith('stash') || id === 'saltCache' || id === 'coalKit') {
@@ -1285,7 +1646,7 @@ function dispatch(raw: string) {
       return;
     elapsed = 0;
     state = { ...fresh(), settings: state.settings };
-    world.config(state.settings.low);
+    display.reset();
     selected = 'lien';
     explore(true);
     dialogue('intro', () => {
@@ -1308,7 +1669,11 @@ function dispatch(raw: string) {
       elapsed = 0;
       state = loaded;
       selected = state.active[0];
-      world.config(state.settings.low);
+      const loadedVisuals = readVisuals(state.settings);
+      Object.assign(visual.occlusion, loadedVisuals.occlusion);
+      Object.assign(visual, { ...loadedVisuals, occlusion: visual.occlusion });
+      syncVisuals();
+      display.reset();
       safeError = false;
       cooldown = 2;
       explore(true);
@@ -1328,10 +1693,27 @@ function dispatch(raw: string) {
     toast(ok ? '記錄完成' : '無法儲存。請檢查瀏覽器的網站儲存設定。');
     return;
   }
-  if (key === 'setting') {
-    const k = arg as 'still' | 'low' | 'large' | 'safe';
-    state.settings[k] = !state.settings[k];
-    world.config(state.settings.low);
+  if (key === 'visual' || key === 'setting') {
+    if (arg === 'safe' || arg === 'large') state.settings[arg] = !state.settings[arg];
+    else {
+      if (arg === 'low') {
+        visual.quality = visual.quality === 'high' ? 'low' : visual.quality === 'low' ? 'medium' : 'high';
+        display.budget.reset(visual.quality);
+      }
+      const o = visual.occlusion;
+      if (arg === 'cutMode') o.mode = o.mode === 'smooth' ? 'dither' : 'smooth';
+      if (arg === 'anchor') o.anchor = o.anchor === 'screen' ? 'world' : 'screen';
+      if (arg === 'silhouette') o.silhouette = !o.silhouette;
+      if (arg === 'resetOcclusion') Object.assign(o, occlusionDefaults);
+      if (arg === 'still') visual.reduced = !visual.reduced;
+      if (arg === 'cinematic') visual.cinematic = !visual.cinematic;
+      if (arg === 'mode') {
+        visual.mode = visual.mode === 'tilt' ? 'depth' : visual.mode === 'depth' ? 'off' : 'tilt';
+        visual.post = true;
+      }
+      if (arg === 'reset') Object.assign(visual, preset, { strength: 1, reduced: visual.reduced });
+      storeVisuals();
+    }
     if (mode === 'explore') save();
     render();
     return;
@@ -1420,11 +1802,29 @@ function dispatch(raw: string) {
   }
   if (mode === 'puzzle' && look) {
     const id = look.id;
+    if (workTrial) {
+      if (key !== 'work') return;
+      const w = workshops[maps[state.location.map].lot!];
+      const solved = operate(w, workTrial, n);
+      if (w.motif === 'pipes') sound.tone([660,440,220][n], .38);
+      if (!solved) {
+        if (workTrial.message) sound.tone(146, .16);
+        render();
+        return;
+      }
+      const gift = finishWork(state,w);
+      workTrial = undefined;
+      world.build(state, all, false, layout.facades);
+      save();
+      const pages: Page[] = [['旁白', houseLine(w, look, state) ?? w.result]];
+      if (gift) pages.push([gift[0], gift[2] + '　收到 ' + items[gift[1]] + ' × 1。']);
+      return dialogue('note', () => explore(), pages);
+    }
     const trace = entryFor(id);
     if (trace?.beat === 'deduce') {
       if (key !== 'deduce') return;
       if (verdict(trace.n, n)) {
-        if (id === 'deduce10') world.build({ ...state, flags: [...state.flags, id] }, all, false, layout.facades);
+        if (id === 'deduce10' || id === 'deduce13' || id === 'deduce16' || id === 'deduce19' || id === 'deduce22') world.build({ ...state, flags: [...state.flags, id] }, all, false, layout.facades);
         dialogue(
           id,
           () => {
@@ -1595,6 +1995,23 @@ ui.addEventListener('click', (e) => {
 });
 ui.addEventListener('input', (e) => {
   const el = e.target as HTMLInputElement;
+  const key = el.dataset.occlusion;
+  if (key === 'color') {
+    visual.occlusion.color = el.value;
+    storeVisuals();
+    return;
+  }
+  if (key === 'strength' || key === 'holeRadius' || key === 'fadeTime' || key === 'roofTime' || key === 'falloff') {
+    visual.occlusion[key] = Number(el.value);
+    el.nextElementSibling!.textContent = el.value + (el.dataset.unit ?? '');
+    storeVisuals();
+    return;
+  }
+  if (el.dataset.visual === 'strength' || el.dataset.visual === 'timeOfDay') {
+    visual[el.dataset.visual] = Number(el.value) / 100;
+    el.nextElementSibling!.textContent = el.value + '%';
+    storeVisuals();
+  }
   if (el.dataset.volume) {
     state.settings[el.dataset.volume as 'music' | 'fx' | 'ambient'] = Number(el.value);
     el.nextElementSibling!.textContent = el.value + '%';
@@ -1615,6 +2032,12 @@ const directions: Record<string, [number, number]> = {
 window.addEventListener('keydown', (e) => {
   const k = e.key.toLowerCase();
   if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (k === 'f8' && !e.repeat) {
+    e.preventDefault();
+    void toggleLensPanel();
+    return;
+  }
+  if (e.target instanceof Element && e.target.closest('.lil-gui')) return;
   if (k in directions && mode === 'explore' && !menu) {
     e.preventDefault();
     destination = undefined;
@@ -1769,7 +2192,7 @@ canvas.addEventListener('pointerup', (e) => {
   drag = undefined;
   if (hit) approach(hit);
 });
-const walkingResident = (id: string) => id === 'freightHand' || id === 'nightSweeper' || id === 'switchHand' || id === 'mintHand' || id === 'trunkHand' || id === 'coalHand' || id === 'lineHand' || id === 'pilotHand' || id === 'rainTailor' || id === 'waterHand' || id === 'cordHand' || id === 'scaleHand' || id === 'netEcho' || id === 'baggageClerk' || id === 'supper' || id === 'soupRunner' || id === 'binder';
+const walkingResident = (id: string) => vigilHands.includes(id) || recipeHands.includes(id) || id === 'flourRunner' || id === 'sortRunner' || id === 'pageTurner' || id === 'passPatrol' || id === 'cedarHand' || id === 'linenRunner' || id === 'bellRunner' || id === 'woolHand' || id === 'iceHand' || id === 'freightHand' || id === 'nightSweeper' || id === 'switchHand' || id === 'mintHand' || id === 'trunkHand' || id === 'coalHand' || id === 'lineHand' || id === 'pilotHand' || id === 'rainTailor' || id === 'waterHand' || id === 'cordHand' || id === 'scaleHand' || id === 'netEcho' || id === 'baggageClerk' || id === 'supper' || id === 'soupRunner' || id === 'binder';
 function moveWildlife(dt: number) {
   // Hold a selected encounter still while auto-walk closes the distance.
   if (!destination || (!encounters[destination.id] && !walkingResident(destination.id))) forestTime += dt;
@@ -1782,7 +2205,7 @@ function moveWildlife(dt: number) {
     const actor = world.actors.get(p.id);
     if (actor) {
       if (p.id === 'frost') actor.material.map = texture(p.art, 0, p.x < actor.position.x ? 3 : 1);
-      if (walkingResident(p.id)) {
+      if (walkingResident(p.id) || p.id === 'raid12' || p.id === 'raid14' || p.id === 'raid16' || p.id === 'stand16' || p.id === 'raid17' || p.id === 'stand17' || p.id === 'raid18' || p.id === 'stand18' || p.id === 'raid19' || p.id === 'stand19' || p.id === 'raid20' || p.id === 'stand20' || vigilFoes.includes(p.id) || recipeFoes.includes(p.id)) {
         const dx = p.x - actor.position.x;
         actor.userData.walk = (actor.userData.walk ?? 0) + Math.abs(dx);
         actor.material.map = dx ? texture(p.art, Math.floor(actor.userData.walk * 5) % 4, dx > 0 ? 1 : 3) : texture(p.art);
@@ -1851,8 +2274,8 @@ function markers() {
   );
   for (const p of [world.hero, world.friend, ...world.followers, ...world.actors.values()]) {
     if (!p.visible) continue;
-    const q = p.position.clone().project(world.camera);
-    const n = Math.min(68, (p.scale.y * bounds.height) / (world.camera.top * 3.6));
+    const q = p.position.clone().project(world.activeCamera);
+    const n = Math.min(100, p.scale.y * world.pixelsPerUnit(p.position) * .56);
     rects.push(
       new DOMRect(
         (q.x + 1) * canvas.clientWidth * 0.5 - n * 0.55,
@@ -1925,7 +2348,7 @@ function frame(now: number) {
   const delta = Math.max(0, (now - last) / 1000);
   const dt = Math.min(0.08, delta);
   last = now;
-  if (!document.hidden && mode !== 'title') {
+  if (!document.hidden && !display.suspended && mode !== 'title') {
     if (!menu && mode !== 'ending') {
       elapsed += delta;
       state.seconds += Math.floor(elapsed);
@@ -1940,10 +2363,10 @@ function frame(now: number) {
     }
     if (mode === 'explore' && !menu) step(dt);
     if (
-      mode !== 'battle' &&
       mode !== 'ending' &&
       !['ending', 'homecoming'].includes(talk?.id ?? '') &&
-      !menu
+      !menu && display.begin(delta, dt, talk?.id ?? (look ? 'interaction' : ''),
+        talk?.id === 'sunrise' && talk.n >= 4, mode === 'battle')
     ) {
       world.render(state, from, progress, dt, look, talk?.pages[talk.n][0]);
       if (mode === 'explore') markers();
@@ -1953,8 +2376,12 @@ function frame(now: number) {
 }
 async function start() {
   await loadCharacterAtlases();
-  world = new Scene(canvas);
-  world.config(false);
+  world = new Scene(canvas, true, true);
+  display = new GameView(world, visual, toast, battleSound);
+  canvas.addEventListener('webglcontextlost', stop);
+  syncVisuals();
+  const params = new URLSearchParams(location.search);
+  if (params.has('hd2d-debug') || params.has('debug')) void toggleLensPanel();
   render();
   requestAnimationFrame(frame);
 }

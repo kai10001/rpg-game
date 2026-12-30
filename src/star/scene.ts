@@ -1,3 +1,19 @@
+import { placement, rooftop, type Placement } from './hd2d/occlusion-data';
+import { workshops } from './housework';
+import { carriedTools, dressRoom, houseObject, workModel } from './housework-scenery';
+import { seatedLoren } from './vigil-art';
+import { vigilFlags, shifts } from './vigil';
+import { moonWater, vigilFloor, vigilLandmarks, vigilFurniture, vigilProp, vigilTools } from './vigil-scenery';
+import { bindingFloor, plotFloor, diningFloor, recipeDetails, recipeFurniture, recipeProp, turnRecipe, type RecipeMotion } from './recipe-scenery';
+import { flourFloor, flourDetails, flourFurniture, flourProp, runPress, type PressMotion } from './flour';
+import { alleyFloor, alleyDetails, alleyFurniture, alleyProp, loanTray, moveAlley, type Letter, type AlleyMotion } from './alley';
+import { courtFloor, courtDetails, courtFurniture, courtProp, inkRain } from './court';
+import { passFloor, passDetails, passProp } from './pass';
+import { cedarFloor, cedarDetails, cedarProp } from './cedar';
+import { laundryFloor, laundryDetails, laundryProp, laundryRack, longSheet, washTrough } from './laundry';
+import { belfryDetails, belfryFloor, belfryFrame, belfryProp, belfryRack, type Signals } from './belfry';
+import { terraceDetails, terraceFloor, terraceProp, headrace } from './terrace';
+import { lakeDetails, lakeFloor, lakeIce, lakePipes, lakeProp, swim } from './lake';
 import { freightFloor, freightYard, freightCrane, freightProp } from './freight';
 import { waitingFloor, waitingHall, waitingSeats, waitingProp } from './waiting';
 import { switchFloor, switchDetails, switchDesk, switchProp } from './switchyard';
@@ -59,11 +75,13 @@ import { bosses } from './campaign';
 import { encounters } from './battle';
 
 const vector = (x: number, y: number, z: number) => new T.Vector3(x, y, z);
-const pixels = new Map<string, T.Texture>();
+const pixels = new Map<string, T.CanvasTexture>();
 export function texture(name: string, frame = 0, dir = 0) {
   const key = name + frame + dir;
   if (!pixels.has(key)) {
-    const sprite = castFrame(name, frame, dir);
+    const sprite = name === 'loren-seated'
+      ? seatedLoren(texture('loren').image)
+      : castFrame(name, frame, dir);
     pixels.set(key, sprite ? nearestTexture(sprite) : pixelTexture(name, frame, dir));
   }
   return pixels.get(key)!;
@@ -134,6 +152,8 @@ const firs = [0, 1, 2, 3].map((k) =>
     }
   }),
 );
+// Expose source textures to isolated visual experiments without changing the campaign renderer.
+export { tiles as sceneTiles, firs as sceneFirs };
 const cat = paint(24, (c) => {
   c.fillStyle = '#111426';
   c.fillRect(7, 11, 10, 12);
@@ -148,14 +168,86 @@ const cat = paint(24, (c) => {
 });
 const boxGeo = new T.BoxGeometry(),
   flat = new T.PlaneGeometry();
+const sortLabel: Letter = (parent, text, x, y, z, size, reverse=false, color='#fff0b6') => {
+  const key = 'type/' + color + '/' + text;
+  if (!pixels.has(key)) pixels.set(key, paint(128, c => {
+    c.scale(1/text.length,1);
+    c.fillStyle = color;
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    c.font = 'bold 118px serif';
+    c.fillText(text,64*text.length,70);
+  }));
+  const label = new T.Mesh(flat, new T.MeshBasicMaterial({ map:pixels.get(key), alphaTest:.32 }));
+  label.scale.set((reverse ? -1 : 1)*text.length*size,size,1);
+  label.position.set(x,y,z);
+  parent.add(label);
+};
+let inkWord: T.Texture | undefined, inkDrop: T.Texture | undefined;
+function fallingWord() {
+  inkWord ??= paint(128, c => {
+    c.translate(64, 64);
+    c.rotate(-.17);
+    c.font = 'bold 99px "BiauKai", "Kaiti TC", serif';
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    c.lineJoin = 'round';
+    c.lineWidth = 11;
+    c.strokeStyle = '#24102f';
+    c.strokeText('家',0,5);
+    c.fillStyle = '#ffde81';
+    c.fillText('家',0,5);
+  });
+  return inkWord;
+}
+function rainStreak() {
+  inkDrop ??= paint(16, c => {
+    c.fillStyle = '#271433';
+    c.fillRect(7,1,2,14);
+    c.fillStyle = '#bba7f9';
+    c.fillRect(8,5,1,10);
+    c.fillRect(7,13,2,2);
+  });
+  return inkDrop;
+}
+let stitches: T.Texture | undefined;
+function backStitches() {
+  stitches ??= paint(384, (c) => {
+    c.scale(1, 5);
+    c.font = 'bold 39px serif';
+    c.fillStyle = '#863649';
+    c.textAlign = 'center';
+    c.fillText('再來一次，我跟不上', 192, 53);
+  });
+  const seam = new T.Mesh(flat, new T.MeshBasicMaterial({ map: stitches, alphaTest: .34 }));
+  seam.rotation.y = Math.PI;
+  seam.scale.set(4.76,1.01,1);
+  seam.position.set(0,-1.34,-.123);
+  return seam;
+}
 const cube = new T.Object3D();
 const ray = new T.Raycaster();
 const normal = vector(0, 1, 0);
 type Batch = { m: T.Matrix4[]; colors: T.Color[] };
-type Prop = { obj: T.Group; box: T.Box3; faded: boolean; obscured?: Site[] };
+export type Prop = Placement & { obj: T.Group; box: T.Box3; faded: boolean; obscured?: Site[] };
 const yaw = 0.29;
 const eyeLevel = 1.9;
+// Optional camera adapter. The map editor and art comparisons keep their original view.
+export interface SceneView {
+  camera: T.PerspectiveCamera;
+  prepare(): void;
+  draw(): void;
+}
 export class Scene {
+  view?: SceneView;
+  releaseOcclusion?: () => void;
+  get activeCamera() { return this.view?.camera ?? this.camera; }
+  pixelsPerUnit(point: T.Vector3) {
+    const cam = this.view?.camera;
+    if (!cam) return this.canvas.clientHeight / this.viewHeight;
+    const depth = -point.clone().applyMatrix4(cam.matrixWorldInverse).z;
+    return this.canvas.clientHeight * cam.projectionMatrix.elements[5] / (2 * Math.max(cam.near, depth));
+  }
   renderer: T.WebGLRenderer;
   scene = new T.Scene();
   camera = new T.OrthographicCamera(-10, 10, 7, -7, 0.1, 150);
@@ -171,6 +263,19 @@ export class Scene {
   private coats: T.Group[] = [];
   private basin?: T.Group;
   private bucket?: T.Group;
+  private flagCable?: T.Group;
+  private master?: T.Sprite;
+  private houseMotion?: (t:number)=>void;
+  private vigil?: (t:number)=>void;
+  private recipe?: RecipeMotion;
+  private press?: PressMotion;
+  private alley?: AlleyMotion;
+  private homeWord?: T.Sprite;
+  private messageFlag?: T.Group;
+  private fork?: T.Group;
+  private sheet?: T.Group;
+  private signals?: Signals;
+  private flock?: { west: T.Group; east: T.Group; sleeping: T.Group; beds: T.Group };
   private freightTrain?: T.Group;
   private shoeBrush?: T.Group;
   private blueTrunk?: T.Group;
@@ -197,8 +302,8 @@ export class Scene {
   private pulse: T.Sprite[] = [];
   private shadow!: T.Mesh;
   private sun = new T.DirectionalLight(0xffe7bd, 2.05);
-  constructor(public canvas: HTMLCanvasElement) {
-    this.renderer = new T.WebGLRenderer({ canvas, antialias: false, alpha: false });
+  constructor(public canvas: HTMLCanvasElement, alpha = false, private hd = false) {
+    this.renderer = new T.WebGLRenderer({ canvas, antialias: false, alpha, stencil: hd });
     this.renderer.shadowMap.type = T.PCFShadowMap;
     this.sun.position.set(-12, 19, 9);
     this.sun.castShadow = true;
@@ -216,6 +321,7 @@ export class Scene {
   }
   resize() {
     this.ratio = window.devicePixelRatio;
+    if (this.view) return; // The composer owns the drawing buffer and the DPR budget.
     this.renderer.setPixelRatio(this.low ? Math.min(this.ratio, 1.35) : this.ratio);
     this.renderer.setSize(
       this.canvas.clientWidth || innerWidth,
@@ -264,6 +370,7 @@ export class Scene {
     const key = [
       s.location.map,
       s.active.length,
+      s.flags.includes('inspect-'+s.location.map), s.flags.includes('work-'+s.location.map),
       s.location.map === 'dial' ? s.boards?.orrery?.join(',') : '',
       s.location.map === 'stacks' ? s.boards?.catalog?.join(',') : '',
       s.location.map === 'pipes' ? s.boards?.organ?.join(',') : '',
@@ -288,7 +395,20 @@ export class Scene {
           'proof', 'pagekeeper', 'ledger', 'flour', 'blind',
           'scholar', 'shelfLatch', 'catalog', 'vow3-0', 'vow3-1',
           'organ', 'windValve', 'flute', 'gale', 'reply',
+          ...vigilFlags,
           'oath', 'tell24', 'tell25', 'tell26', 'tell27', 'tell28', 'tell29', 'vow4-0', 'vow4-1', 'remnant', 'skyCache', 'orrery',
+          'see21','first21','middle21','last21','stand21','tell21','tabFound','tabHome',
+          'see22','traceA22','traceB22','traceC22','deduce22','first22','middle22','last22','tell22','spareSeed','secondSpring',
+          'see23','first23','middle23','last23','tell23','sunMenu','sunPlate','sunServed',
+          'see20', 'first20', 'middle20', 'last20', 'tell20', 'proofBag', 'proofCool', 'proofHome',
+          'see19', 'traceA19', 'traceB19', 'traceC19', 'deduce19', 'first19', 'middle19', 'last19', 'tell19', 'sortLoan', 'sortFound', 'sortHome',
+          'see18', 'first18', 'middle18', 'last18', 'tell18', 'printSaved', 'printReturned',
+          'see17', 'first17', 'middle17', 'last17', 'tell17', 'arrowHome', 'sledHome',
+          'see16', 'traceA16', 'traceB16', 'traceC16', 'deduce16', 'first16', 'middle16', 'last16', 'tell16', 'sledFixed',
+          'see15', 'first15', 'middle15', 'last15', 'stand15', 'twinKnots', 'quiltFound', 'quiltHome',
+          'see14', 'first14', 'middle14', 'last14', 'tell14', 'lunchSent',
+          'see13', 'traceA13', 'traceB13', 'traceC13', 'deduce13', 'first13', 'middle13', 'last13', 'tell13', 'mittensHome',
+          'see12', 'first12', 'middle12', 'last12', 'stand12', 'tell12', 'iceSignal',
           'see11', 'raid11', 'first11', 'middle11', 'last11', 'stand11', 'tell11', 'peachesLoaded',
           'see10', 'traceA10', 'traceB10', 'traceC10', 'deduce10', 'first10', 'middle10', 'last10', 'raid10', 'stand10', 'tell10', 'warmPair', 'shoesHome',
           'see9', 'raid9', 'first9', 'middle9', 'stand9', 'last9', 'tell9', 'flagStopped',
@@ -311,8 +431,13 @@ export class Scene {
       return;
     }
     this.scenery = key;
+    this.releaseOcclusion?.();
     this.group.traverse((o) => {
       if (o instanceof T.Mesh || o instanceof T.Sprite || o instanceof T.Points) o.material.dispose();
+      if (o instanceof T.Mesh) {
+        o.customDepthMaterial?.dispose();
+        o.customDistanceMaterial?.dispose();
+      }
       if (o instanceof T.InstancedMesh) o.dispose();
       if (o instanceof T.Points) o.geometry.dispose();
     });
@@ -324,6 +449,19 @@ export class Scene {
     this.coats = [];
     this.basin = undefined;
     this.bucket = undefined;
+    this.flagCable = undefined;
+    this.messageFlag = undefined;
+    this.homeWord = undefined;
+    this.alley = undefined;
+    this.press = undefined;
+    this.vigil = undefined;
+    this.houseMotion = undefined;
+    this.recipe = undefined;
+    this.master = undefined;
+    this.fork = undefined;
+    this.sheet = undefined;
+    this.signals = undefined;
+    this.flock = undefined;
     this.freightTrain = undefined;
     this.shoeBrush = undefined;
     this.blueTrunk = undefined;
@@ -343,8 +481,10 @@ export class Scene {
       forest = m.region === 'forest',
       inside = m.inside;
     const reach = id.startsWith('reach') ? Number(id.slice(5)) : -1;
-    const dockFloor = [marketFloor, hornFloor, nurseryFloor, rainFloor, whaleFloor, dykeFloor, coalFloor, baggageFloor, mintFloor, switchFloor, waitingFloor, freightFloor][reach];
-    const dock = !!dockFloor;
+    const dockFloor = [marketFloor, hornFloor, nurseryFloor, rainFloor, whaleFloor, dykeFloor, coalFloor, baggageFloor, mintFloor, switchFloor, waitingFloor, freightFloor, lakeFloor, terraceFloor, belfryFloor, laundryFloor, cedarFloor, passFloor, courtFloor, alleyFloor, flourFloor, bindingFloor, plotFloor, diningFloor][reach];
+    const workshop=workshops[m.lot ?? ''], finished=s.flags.includes('work-'+id);
+    const shift=shifts[reach];
+    const dock = !!dockFloor || !!shift;
     const rng = random(m.d * 267 + (reach + 1) * 103);
     const sky = {
       village: 0x2d435d,
@@ -394,17 +534,20 @@ export class Scene {
       a.m.push(cube.matrix.clone());
       a.colors.push(new T.Color(col));
     };
-    const prop = () => {
+    const prop = (data?: Placement) => {
       const obj = new T.Group();
       this.group.add(obj);
-      this.blockers.push({ obj, box: new T.Box3(), faded: false });
+      this.blockers.push({ obj, box: new T.Box3(), faded: false,
+        ...(data ?? { id: id + ':prop-' + this.blockers.length, occluder: { kind: 'tree' } }) });
       return obj;
     };
     const tree = (x: number, z: number, h: number, back = false) => {
-      const parent = back ? this.group : prop();
+      // Keep distant lines of trees batched outside the playable sightlines.
+      const distant = back && (!this.hd || z < -m.d || Math.abs(x) > m.w + 3);
+      const parent = distant ? this.group : prop(placement(id, x, z, 'tree', m.occlusion));
       const y = ground(x, z);
-      if (id === 'ridge' || id === 'pipes') return snowPine(box,parent,x,y,z,h);
-      this.billboard(
+      if (id === 'ridge' || id === 'pipes' || reach === 12 || (reach >= 14 && reach <= 17) || reach === 13 && z < -3) return snowPine(box,parent,x,y,z,h);
+      const canopy = this.billboard(
         parent,
         firs[Math.floor(rng() * 4)],
         x,
@@ -414,6 +557,7 @@ export class Scene {
         h,
         back ? 0x7194ab : forest ? 0xa0e5d4 : 0xb4c9d4,
       );
+      if (this.hd) canopy.material.transparent = false;
       box(x, y + 0.5, z, 0.34, 1.25, 0.36, 0x513739, -1, parent);
       if (!back)
         this.blockers
@@ -436,7 +580,7 @@ export class Scene {
       vertexShader: `varying vec3 p;
       void main(){vec4 q=modelMatrix*instanceMatrix*vec4(position,1.);p=q.xyz;gl_Position=projectionMatrix*viewMatrix*q;}`,
       defines: id === 'arch' && s.flags.includes('guardian') ? { CITY: 1 } : {},
-      fragmentShader: id === 'pipes' ? capeClouds : id === 'arch' ? archWater : id === 'quay' || id === 'locks' || id === 'station' || dock ? tidalWater : `varying vec3 p;uniform float time; uniform float eclipse;
+      fragmentShader: shift ? moonWater : (reach>=18 && reach<=23 && reach!==22) ? inkRain : reach === 12 ? lakeIce : id === 'pipes' || (reach >= 14 && reach <= 17) ? capeClouds : id === 'arch' ? archWater : id === 'quay' || id === 'locks' || id === 'station' || dock ? tidalWater : `varying vec3 p;uniform float time; uniform float eclipse;
       void main(){float a=sin(p.z*28.+cos(p.x*5.+time)*1.5+time*1.6)+sin(p.x*6.+time*.7+p.z*20.);
       float b=smoothstep(1.44,1.95,a);float g=pow(max(0.,cos(p.x*2.+p.z*1.1+a*.7)),10.);
       vec3 lake=vec3(.025,.132,.19)+vec3(.12,.56,.57)*b+vec3(.33,.17,.06)*g*.6;
@@ -449,6 +593,10 @@ export class Scene {
         if (outside && inside) continue;
         const y = ground(x, z),
           stairs = steps(id) && z < -4 && z >= -7 && stairLane(id, x, s.flags);
+        if (shift) {
+          vigilFloor(reach,box,x,z,s.flags);
+          continue;
+        }
         if (dock) {
           dockFloor(box,x,z,s.flags);
           continue;
@@ -585,13 +733,15 @@ export class Scene {
     else if (inside) {
       const lot = m.lot ?? (id === 'home' ? 'square:-6:-3' : id === 'inn' ? 'square:6:-3' : undefined);
       room(id, m, box, (x, y, z, size, c) => this.halo(this.group, x, y, z, size, c), lot ? styles?.[lot] : undefined);
+      if (workshop) dressRoom(box,light,this.group,sortLabel,workshop,m.d,finished,s.flags);
     } else {
-      if (m.region === 'village' || forest || (m.region === 'wind' && id !== 'pipes'))
+      if (m.region === 'village' || forest || (m.region === 'wind' && id !== 'pipes' && reach < 14))
         for (let i = 0; i < 130; i++) {
           const side = i % 3,
             x = side === 0 ? (rng() - 0.5) * (m.w * 2 + 18) : (side === 1 ? -1 : 1) * (m.w + 1 + rng() * 6);
           const z = side === 0 ? -m.d - 1 - rng() * 9 : (rng() - 0.5) * m.d * 2;
-          if (id === 'ridge' && (i%2 || Math.abs(x)<3 || z>10)) continue;
+          if (reach === 13 && x > 10 && z >= 0 && z <= 10 && x < 16) continue;
+          if ((id === 'ridge' || reach === 12 || reach === 13) && (i%2 || Math.abs(x)<3 || z>10)) continue;
           if (id === 'trail' && Math.abs(x)<=2.2) continue;
           if (id === 'arch' && z < 0 && (Math.abs(x) < 11 || Math.abs(x) < 14 && z > -12)) continue;
           if (id === 'glen' && (Math.abs(x+4)<1.6 || Math.abs(z)<2)) continue;
@@ -728,18 +878,77 @@ export class Scene {
       if (!s.flags.includes('catalog')) fixture(id,[0,-8,3,1,'shelf'],box,prop(),light);
     }
     if (id === 'pipes') capeWorks(box,light,s.flags);
-    if (reach >= 12 && reach < 18) {
-      for (let i = -9; i <= 9; i++) {
-        const h = 2 + Math.cos(i * 1.44) + Math.abs(i) * 0.37,
-          z = -m.d - 0.85;
-        const x = i * 0.85;
-        box(x, ground(x, z) + h / 2, z, 0.6, h, 0.7, 0xc59253);
-        box(x - 0.15, ground(x, z) + h / 2, z + 0.36, 0.095, h, 0.05, 0xffe9bf);
-        box(x, ground(x, z) + h - 0.35, z + 0.36, 0.5, 0.28, 0.045, 0x513747);
-        if (s.flags.includes('organ')) this.halo(this.group, x, ground(x, z) + h, z, 2, 0xffb957);
-      }
+    if (reach === 12) {
+      this.shoal = new T.Group();
+      this.group.add(this.shoal);
+      this.waterMat.uniforms.fish = { value: this.shoal.position };
+      lakeDetails(box,light,this.shoal,s.flags);
     }
-    if (m.region === 'ink' && !inside) {
+    if (reach === 13) {
+      this.flock = { west: new T.Group(), east: new T.Group(), sleeping: new T.Group(), beds: new T.Group() };
+      this.group.add(...Object.values(this.flock));
+      terraceDetails(box,light,s.flags,this.flock.east);
+    }
+    if (reach === 14) {
+      this.signals = { pennant: new T.Group(), ring: new T.Group(), sparks: new T.Group(), plates: new T.Group() };
+      this.group.add(...Object.values(this.signals));
+      belfryDetails(box, light, s.flags, this.signals);
+    }
+    if (reach === 15) {
+      this.wheel = new T.Group();
+      this.group.add(this.wheel);
+      laundryDetails(box, light, s.flags, this.wheel);
+      this.sheet = prop();
+      longSheet(box, this.sheet, s.flags.includes('first15'));
+      this.sheet.add(backStitches());
+    }
+    if (reach === 16) {
+      this.fork = new T.Group();
+      this.group.add(this.fork);
+      cedarDetails(box,light,s.flags);
+    }
+    if (reach === 17) {
+      this.messageFlag = prop();
+      this.messageFlag.userData.site = s.flags.includes('last17') ? 'tell17' : 'see17';
+      this.flagCable = new T.Group();
+      this.group.add(this.flagCable);
+      passDetails(box,light,s.flags,this.messageFlag,this.flagCable);
+    }
+    if (shift) {
+      this.vigil = vigilLandmarks(box,light,this.group,sortLabel,reach,s.flags);
+      // Props stay in place when their story marker is hidden.
+      const end = m.sites.find(p=>p.id==='tell'+reach)!;
+      if(!sites.some(p=>p.id===end.id))
+        vigilProp(box,light,this.group,sortLabel,end,ground(end.x,end.z),s.flags);
+    } else if (reach>=21 && reach<=23) {
+      this.recipe={n:reach,parts:Array.from({length:4},()=>new T.Group())};
+      this.group.add(...this.recipe.parts);
+      recipeDetails(box,light,this.group,sortLabel,this.recipe,s.flags);
+      // The master keeps his chair while the party prepares the last meal.
+      if (reach===23) {
+        this.master = this.billboard(this.group,texture('breadmaster'),0,1.074,-3.03,1.673,2.066,0xffe1c1);
+        this.master.userData.art = 'breadmaster';
+        this.master.material.opacity = s.flags.includes('tell23') ? 1 : .84;
+      }
+      if (reach!==21 && !sites.some(p=>p.id==='tell'+reach)) {
+        const table = m.sites.find(p=>p.id==='tell'+reach)!;
+        if (reach===23 || s.flags.includes('tell22'))
+          recipeProp(box,light,this.group,sortLabel,table.id,table.x,ground(table.x,table.z),table.z,s.flags);
+      }
+    } else if (reach === 20) {
+      const drum=prop(), loaf=new T.Group(), puffs=[new T.Group(),new T.Group(),new T.Group()];
+      this.group.add(loaf,...puffs);
+      this.press={drum,loaf,puffs};
+      flourDetails(box,light,s.flags,this.press,this.group,sortLabel,sites);
+    } else if (reach === 19) {
+      const wheel=prop(), pinion=prop(), runner=new T.Group();
+      this.group.add(runner);
+      this.alley={wheel,pinion,runner,feet:[new T.Group(),new T.Group()]};
+      alleyDetails(box, light, s.flags, this.alley, this.group, sortLabel);
+    } else if (reach === 18) {
+      courtDetails(box,light,s.flags,prop);
+      if (s.flags.includes('tell18')) this.homeWord = this.billboard(this.group,fallingWord(),0,3.44,-7.48,1.13,1.13);
+    } else if (m.region === 'ink' && !inside) {
       for (let x = -m.w; x <= m.w; x += 2) {
         if (Math.abs(x) < 1) continue;
         for (let j = 0; j < 7; j++) {
@@ -765,7 +974,7 @@ export class Scene {
       spireHall(box,light,s.flags,this.clockwork);
     }
     else if (id === 'dial') dialHall(box,light,s.flags);
-    else if (!inside && m.region === 'eclipse') {
+    else if (!inside && !shift && m.region === 'eclipse') {
       const g = (this.clockwork = new T.Group());
       g.position.set(0, 4.9, -m.d - 1);
       this.group.add(g);
@@ -852,8 +1061,20 @@ export class Scene {
       );
     for (const structure of m.solids) {
       const [x, z, w, d, type] = structure;
+      const tag = placement(id, x, z, type, m.occlusion);
+      const pieceGroup = () => prop(tag);
+      if (shift && type!=='tower') {
+        const h=vigilFurniture(box,light,pieceGroup(),sortLabel,reach,structure,s.flags);
+        const y=ground(x,z);
+        this.blockers.at(-1)!.box.set(vector(x-w/2,y,z-d/2),vector(x+w/2,y+h,z+d/2));
+        continue;
+      }
+      if (this.recipe && type!=='tower') {
+        recipeFurniture(box,light,pieceGroup(),sortLabel,reach,structure,ground(x,z),s.flags);
+        continue;
+      }
       if (type === 'well' || type === 'partition') {
-        const frame = prop();
+        const frame = pieceGroup();
         if (type === 'well') {
           this.bucket = new T.Group();
           this.bucket.position.set(x,2.42,z);
@@ -862,63 +1083,108 @@ export class Scene {
         hornFrame(box,frame,x,z,type === 'well' ? this.bucket : undefined,s.flags);
         continue;
       }
+      if (reach === 20 && type !== 'tower') {
+        flourFurniture(box,light,structure,s.flags,pieceGroup(),sortLabel);
+        continue;
+      }
+      if (reach === 19 && type !== 'tower') {
+        alleyFurniture(box,light,structure,s.flags,pieceGroup(),sortLabel);
+        continue;
+      }
+      if (reach === 18) {
+        courtFurniture(box, light, structure, s.flags, pieceGroup());
+        continue;
+      }
+      if (reach === 17 && (type === 'controls' || type === 'sacks')) continue;
+      if (reach === 16 && (type === 'organ' || type === 'hollow')) continue;
+      if (reach === 15 && type === 'hull') {
+        washTrough(box,x,z);
+        continue;
+      }
+      if (reach === 15 && type === 'drying') {
+        const cloth = pieceGroup();
+        laundryRack(box,cloth,x,z,s.flags);
+        if (z === -4) cloth.userData.site = x < 0 ? 'westQuilt' : 'eastQuilt';
+        if (z === 3) cloth.userData.site = 'first15';
+        this.coats.push(cloth);
+        continue;
+      }
+      if (this.signals && (type === 'bellFrame' || type === 'controls' || type === 'scope')) {
+        if (type === 'bellFrame') belfryFrame(box,pieceGroup(),x,ground(x,z),z);
+        else belfryRack(box,pieceGroup(),this.signals,x,ground(x,z),z,s.flags);
+        continue;
+      }
+      if (reach === 13) {
+        if (type === 'drying' || type === 'goat') continue;
+        if (type === 'controls') {
+          headrace(box,pieceGroup(),s.flags.includes('last13'));
+          continue;
+        }
+      }
+      if (reach === 12 && type === 'organ') {
+        lakePipes(box,pieceGroup(),x,z,s.flags.includes('last12'));
+        continue;
+      }
       if (reach === 11 && type === 'controls') {
-        freightCrane(box,prop(),x,z,s.flags);
+        freightCrane(box,pieceGroup(),x,z,s.flags);
         continue;
       }
       if (reach === 10 && (type === 'controls' || type === 'drying' || type === 'bench' && z === 3)) {
-        waitingSeats(box,prop(),x,z,s.flags);
+        waitingSeats(box,pieceGroup(),x,z,s.flags);
         continue;
       }
       if (reach === 9 && type === 'controls') {
-        switchDesk(box,prop(),x,z,s.flags);
+        switchDesk(box,pieceGroup(),x,z,s.flags);
         continue;
       }
       if (reach === 8 && type === 'press') {
-        mintPress(box,prop(),x,z,s.flags);
+        mintPress(box,pieceGroup(),x,z,s.flags);
         continue;
       }
       if (reach === 7 && type === 'luggage' && w === 5) {
-        baggagePile(box, prop());
+        baggagePile(box, pieceGroup());
         continue;
       }
       if (reach === 5 && type === 'timber' && z === 2) {
-        driftwood(box,prop(),x,z,s.flags.includes('raid5'));
+        driftwood(box,pieceGroup(),x,z,s.flags.includes('raid5'));
         continue;
       }
       if (reach === 3 && type === 'drying') {
-        const cloth = prop();
+        const cloth = pieceGroup();
         rainRack(box,cloth,x,z,s.flags);
         this.coats.push(cloth);
         continue;
       }
       if (reach === 2 && type === 'herbBed') {
-        nurseryBed(box,prop(),x,z,s.flags);
+        nurseryBed(box,pieceGroup(),x,z,s.flags);
         continue;
       }
       if (inside || yardTypes.has(type)) {
-        const piece = prop();
+        const piece = pieceGroup();
         fixture(id, structure, box, piece, (a, h, v, size, c) => this.halo(piece, a, h, v, size, c));
         piece.position.y = ground(x, z);
         continue;
       }
       if ((reach === 0 && type === 'table') || (reach >= 0 && !dock && w === 2 && (Math.abs(z) >= 4 || type !== 'tree'))) {
-        furnish(reach, structure, box, prop());
+        furnish(reach, structure, box, pieceGroup());
         continue;
       }
       const y = ground(x, z);
       if (type === 'tree') {
-        tree(x, z, id === 'pipes' ? (z === 6 ? 2.05 : 2.42) : id === 'arch' ? 3.3 : 4 + w);
+        tree(x, z, (reach === 15 && z > 0) || (reach === 16 && z >= -2) || (reach === 17 && z > 0) ? 2.1 : id === 'pipes' ? (z === 6 ? 2.05 : 2.42) : id === 'arch' ? 3.3 : 4 + w);
         if ((id === 'trail' || id === 'glen') && w > 1) {
           tree(x-.91,z+.67,3.4);
           tree(x+1.02,z-.65,4.1);
         }
       }
       else if (type === 'house' || type === 'tower') {
-        const building = prop();
+        const roof = this.hd ? prop(rooftop(id,x,z,w,d,m.occlusion)) : undefined;
+        const building = pieceGroup();
         const top = exterior(id, structure, box, building,
           (u, h, v, size, color) => this.halo(building, u, h, v, size, color),
-          styles?.[id + ':' + x + ':' + z], s.flags.includes('cure'));
+          styles?.[id + ':' + x + ':' + z], s.flags.includes('cure'), roof,
+          (u, h, v, size, color) => this.halo(roof ?? building, u, h, v, size, color));
+        if (this.hd) continue;
         if (id === 'dial' && z===6) this.blockers.at(-1)!.obscured = sites.filter(p =>
           x<0 ? ['remnant','oldGrip'].includes(p.id) : ['starCrows','skyCache'].includes(p.id));
         if (id === 'station') this.blockers.at(-1)!.obscured = sites.filter(p =>
@@ -948,9 +1214,10 @@ export class Scene {
             box(a, y + h * 0.81, b, w * 0.43, 0.12, d * 0.49, 0x849578, 1, this.group, tilt, -tilt);
           }
       } else {
-        box(x, y + 0.5, z, w, 1, d, 0xa57a56, 3);
+        const parent = this.hd && (type === 'shelf' || tag.occluder.kind === 'wall') ? pieceGroup() : this.group;
+        box(x, y + 0.5, z, w, 1, d, 0xa57a56, 3, parent);
         if (type === 'shelf')
-          for (let j = 0; j < 3; j++) box(x, y + 1.1 + j * 0.45, z, w, 0.4, d, 0x865039, 3);
+          for (let j = 0; j < 3; j++) box(x, y + 1.1 + j * 0.45, z, w, 0.4, d, 0x865039, 3, parent);
       }
     }
     if (id === 'glen') {
@@ -965,8 +1232,45 @@ export class Scene {
       const { x, z, art, id: key, layer } = site,
         y = ground(x, z, layer);
       if (site.detail || ['lamp', 'lens', 'gate', 'gong', 'box', 'note', 'herb', 'wheel'].includes(art)) {
+        if (workshop && site.detail) {
+          if (key === 'work-'+id) {
+            const bench = workModel(box,light,this.group,sortLabel,workshop,site,s.flags.includes('inspect-'+id),finished);
+            this.houseMotion = bench.animate;
+            this.propBounds.set(key,{height:bench.height,radius:.72});
+          } else {
+            const height = houseObject(box,this.group,workshop,site,finished);
+            this.propBounds.set(key,{height,radius:.63});
+          }
+          continue;
+        }
+        if (shift || /^inspect-room-reach2[679]-/.test(key)) {
+          const h=vigilProp(box,light,this.group,sortLabel,site,y,s.flags);
+          if(h){
+            this.propBounds.set(key,{height:h,radius:.73});
+            continue;
+          }
+        }
+        if (this.recipe || key==='inspect-room-reach22--10-4' || key==='inspect-room-reach23-10--5') {
+          const h=recipeProp(box,light,this.group,sortLabel,key,x,y,z,s.flags);
+          if (h) {
+            this.propBounds.set(key,{height:h,radius:.78});
+            continue;
+          }
+        }
+        if (this.press || key === 'inspect-room-reach20-10--5') {
+          const h=flourProp(box,light,key,x,y,z,s.flags,this.group,sortLabel);
+          if (h) {
+            this.propBounds.set(key,{height:h,radius:.78});
+            continue;
+          }
+        }
+        if (key === 'inspect-room-reach19--10-4') {
+          loanTray(box,light,sortLabel,this.group,x,z,s.flags.includes('sortHome'));
+          this.propBounds.set(key,{height:1.66,radius:.88});
+          continue;
+        }
         const baggageDesk = key === 'inspect-room-reach7-10--5';
-        if (dock || baggageDesk) {
+        if ((dock && !shift && !this.press && !this.recipe) || baggageDesk) {
           if (key === 'see2') {
             this.basin = new T.Group();
             this.group.add(this.basin);
@@ -994,7 +1298,16 @@ export class Scene {
             this.shoeBrush = new T.Group();
             this.group.add(this.shoeBrush);
           }
-          const h = reach === 11 ? freightProp(box,light,key,x,z,s.flags)
+          const h = this.alley ? alleyProp(box,light,key,x,z,s.flags,this.alley,this.group,sortLabel)
+            : reach === 18 ? courtProp(box,light,key,x,z,s.flags)
+            : reach === 17 ? passProp(box,light,key,x,z,s.flags)
+            : this.fork ? cedarProp(box,light,key,x,z,s.flags,this.fork)
+            : reach === 15 ? laundryProp(box,light,key,x,z,s.flags)
+            : this.signals ? belfryProp(box,light,key,x,z,s.flags,this.signals)
+            : this.flock ? terraceProp(box,light,key,x,z,s.flags,
+            key === 'see13' ? this.flock.sleeping : key === 'traceA13' ? this.flock.west : this.flock.beds)
+            : reach === 12 ? lakeProp(box,light,key,x,z,s.flags)
+            : reach === 11 ? freightProp(box,light,key,x,z,s.flags)
             : reach === 10 ? waitingProp(box,light,key,x,z,s.flags,this.shoeBrush)
             : reach === 9 ? switchProp(box,light,key,x,z,s.flags)
             : reach === 8 ? mintProp(box,light,key,x,z,s.flags)
@@ -1163,7 +1476,11 @@ export class Scene {
           continue;
         }
         const echo = /^tell\d+$/.test(key) && Object.values(heroes).find(([name])=>site.name.startsWith(name));
-        if(echo) this.billboard(this.group,texture(echo[2]),x,y+.94,z,1.5,1.88,0x7beafa).material.opacity=.78;
+        if(echo) {
+          const ghost = this.billboard(this.group,texture(echo[2]),x,y+.94,z,1.5,1.88,0x7beafa);
+          ghost.userData.art = echo[2];
+          ghost.material.opacity=.78;
+        }
         else if(site.detail||art==='note'||art==='gong'||art==='herb'||key==='box2'){
           const model = site.detail?.model ?? artwork(key,site.name) ?? 'paper';
           const cached = key === 'box2' && x === 10 && z === -10;
@@ -1242,9 +1559,9 @@ export class Scene {
         } else if (art === 'box') {
           box(x, y + 0.37, z, 0.94, 0.71, 0.6, 0x9c4025);
           box(x, y + 0.48, z, 0.99, 0.12, 0.66, warm, -2);
-          if (key === 'bank' || key === 'skyCache' || key === 'snowKit' || key === 'waxKit' || key === 'inkCase' || key === 'capeKit' || key === 'railKit' || key === 'coalKit' || key === 'saltCache' || key === 'box3' || key === 'dredgeKit' || key === 'bridgeKit') {
+          if (key === 'stash20' || key === 'bank' || key === 'skyCache' || key === 'snowKit' || key === 'waxKit' || key === 'inkCase' || key === 'capeKit' || key === 'railKit' || key === 'coalKit' || key === 'saltCache' || key === 'box3' || key === 'dredgeKit' || key === 'bridgeKit') {
             for (const side of [-1, 1]) box(x + side * .34, y + .37, z, .09, .73, .63, 0x654033);
-            if (key === 'snowKit' || key === 'waxKit' || key === 'inkCase' || key === 'capeKit' || key === 'railKit' || key === 'bridgeKit' || key === 'dredgeKit') {
+            if (key === 'stash20' || key === 'snowKit' || key === 'waxKit' || key === 'inkCase' || key === 'capeKit' || key === 'railKit' || key === 'bridgeKit' || key === 'dredgeKit') {
               box(x, y+.74, z, .48, .05, .12, 0xffefc9);
               box(x, y+.74, z, .12, .05, .45, 0xffefc9);
             }
@@ -1258,7 +1575,7 @@ export class Scene {
           this.propBounds.set(key, { height: 2.25, radius: .65 });
           for (const side of [-1, 1]) {
             const bow = -2.54 + side * 1.22;
-            this.billboard(this.group, texture(art), -2.69, 1.06, bow, 1.12, 1.43);
+            this.billboard(this.group, texture(art), -2.69, 1.06, bow, 1.12, 1.43).userData.art = art;
             this.pulse.push(this.halo(this.group, -2.69, 1.13, bow, 2.3, 0x6dffff));
           }
           continue;
@@ -1266,9 +1583,9 @@ export class Scene {
         const h =
           art === 'cat'
             ? 0.78
-            : key === 'guardian' || key === 'stand5' || key === 'stand11' || bosses.includes(key)
+            : key === 'guardian' || key === 'stand5' || key === 'stand11' || key === 'stand13' || bosses.includes(key)
               ? 3.9
-              : key === 'stand7' || key === 'stand9' ? 3.18 : encounters[key]
+              : key === 'stand7' || key === 'stand9' || key === 'stand12' || key === 'stand14' || key === 'stand15' || key === 'stand16' || key === 'stand17' || key === 'stand18' || key === 'stand19' || key === 'stand20' || key === 'stand21' || key === 'stand22' || key === 'stand23' || key === shift?.guard[0] ? 3.18 : encounters[key]
                 ? 2.1
                 : 1.88;
         const npc = this.billboard(
@@ -1280,6 +1597,20 @@ export class Scene {
           h * 0.82,
           h,
         );
+        if (workshop && key === 'local-'+id) carriedTools(box,npc,workshop,finished);
+        if (shift && !encounters[key]) {
+          const tools = new T.Group();
+          npc.add(tools);
+          vigilTools(box,tools,key,s.flags);
+        }
+        if (key === 'woolKid' && s.flags.includes('mittensHome')) {
+          const mittens = new T.Group();
+          npc.add(mittens);
+          for (const side of [-1,1]) {
+            box(side*.161,-.049,.42,.081,.095,.047,0xb33145,-1,mittens);
+            box(side*.161,-.044,.46,.042,.042,.018,0xffde79,-2,mittens,0,.785);
+          }
+        }
         if (key === 'stand7') {
           const tags = new T.Group();
           npc.add(tags);
@@ -1324,7 +1655,7 @@ export class Scene {
         parent.add(mesh);
       }
     // Furnishings have different silhouettes even when their collision footprints match.
-    for (const blocker of this.blockers) {
+    if (!this.hd) for (const blocker of this.blockers) {
       if (!blocker.box.isEmpty()) continue;
       if (inside || forest || dock || id === 'dial' || id === 'spire' || id === 'ridge' || id === 'pipes' || id === 'quay' || id === 'locks' || id === 'station') {
         // Candle glow is wider than the furniture and cannot hide an actor.
@@ -1366,10 +1697,11 @@ export class Scene {
     this.sparks = new T.Points(
       particles,
       new T.PointsMaterial({
-        color: id === 'reach6' ? 0xa6a1ad : id === 'ridge' || id === 'pipes' ? 0xe5faff : forest ? 0x82ffcb : 0xffd186,
-        size: 0.058,
+        map: reach === 18 ? rainStreak() : null,
+        color: reach === 18 ? 0xffffff : id === 'reach6' ? 0xa6a1ad : id === 'ridge' || id === 'pipes' || reach === 12 || (reach >= 14 && reach <= 17) ? 0xe5faff : forest ? 0x82ffcb : 0xffd186,
+        size: reach === 18 ? 12 : 0.058,
         transparent: true,
-        opacity: 0.78,
+        opacity: reach === 18 ? .56 : .78,
       }),
     );
     this.sparks.visible = !this.low;
@@ -1391,14 +1723,14 @@ export class Scene {
     const q = this.point(p);
     if ('id' in p && p.id === 'ferry' && p.x === -1 && p.z === -3) q.x = -2.69;
     q.y += rise;
-    q.project(this.camera);
+    q.project(this.activeCamera);
     return { x: ((q.x + 1) * this.canvas.clientWidth) / 2, y: ((1 - q.y) * this.canvas.clientHeight) / 2 };
   }
   pick(clientX: number, clientY: number, sites: Site[]) {
     const r = this.canvas.getBoundingClientRect();
     const x = clientX - r.left,
       y = clientY - r.top;
-    ray.setFromCamera(new T.Vector2((x / r.width) * 2 - 1, 1 - (y / r.height) * 2), this.camera);
+    ray.setFromCamera(new T.Vector2((x / r.width) * 2 - 1, 1 - (y / r.height) * 2), this.activeCamera);
     const at = [...sites].sort(
       (a, b) => ray.ray.origin.distanceTo(this.point(a)) - ray.ray.origin.distanceTo(this.point(b)),
     );
@@ -1406,16 +1738,24 @@ export class Scene {
       const radius = this.propBounds.get(site.id)?.radius;
       const h = this.siteHeight(site.id),
         p = this.project(site, h / 2);
-      const pixel = r.height / this.viewHeight;
+      const pixel = this.pixelsPerUnit(this.point(site));
       if (
         Math.abs(x - p.x) < Math.max(14, pixel * (radius ?? (site.id === 'bell' || site.id === 'plaque' ? 0.88 : h * 0.32))) &&
         Math.abs(y - p.y) < Math.max(14, pixel * (h * 0.5 + (radius ?? 0) * 0.45))
       )
         return site;
     }
+    if (this.sheet || this.messageFlag) {
+      for (const { obj, faded } of this.blockers) {
+        if (faded || !obj.visible || (obj !== this.sheet && !obj.userData.site)) continue;
+        const hit = obj === this.sheet ? sites.find(p => p.id === 'tell15') ?? sites.find(p => p.id === 'see15')
+          : sites.find(p => p.id === obj.userData.site);
+        if (hit && ray.intersectObject(obj).length) return hit;
+      }
+    }
     // The lamp and wheel stand behind or beside their accessible controls.
     for (const site of at) {
-      const unit = r.height / this.viewHeight;
+      const unit = this.pixelsPerUnit(this.point(site));
       if (site.id === 'ferry' && site.x === -1 && site.z === -3) {
         for (const dz of [-1.22, 0, 1.22]) {
           const boat = this.project(cell(-2.69, -2.54 + dz), .83);
@@ -1435,10 +1775,12 @@ export class Scene {
     for (const site of at) {
       if (!site.to || !(maps[site.to].lot || site.to === 'home' || site.to === 'inn')) continue;
       const door = this.project({ ...site, z: site.z - 1.25 }, 1.2);
-      const unit = r.height / this.viewHeight;
+      const unit = this.pixelsPerUnit(this.point(site));
       if (Math.abs(x - door.x) < unit * 0.66 && Math.abs(y - door.y) < unit) return site;
     }
-    for (const level of [3.2, 2.46, 1.8, 1.64, 1.2, 0.82, 0.6, 0]) {
+    // The old stone crossing rises in half-steps between the regular stair heights.
+    const levels = this.signals || this.map === 'reach18' ? [1.8, 1.5, 1.2, 0.9, 0.6, 0.3, 0] : [3.2, 2.46, 1.8, 1.64, 1.2, 0.82, 0.6, 0];
+    for (const level of levels) {
       const q = ray.ray.intersectPlane(new T.Plane(normal, -level), new T.Vector3());
       if (!q) continue;
       const p = cell(Math.round(q.x), Math.round(q.z), 0);
@@ -1446,7 +1788,7 @@ export class Scene {
       if (Math.abs(height(this.map, p) - level) < 0.01) return p;
     }
   }
-  render(s: State, from: Cell, t: number, dt: number, look?: Site, speaker?: string) {
+  render(s: State, from: Cell, t: number, dt: number, look?: Site, speaker?: string, draw?: () => void) {
     if (this.ratio !== devicePixelRatio) this.resize();
     const still = s.settings.still,
       now = (this.clock += still ? 0 : dt);
@@ -1455,9 +1797,61 @@ export class Scene {
     const target = look ? this.point(look) : dir;
     const summit = look?.id === 'sunrise';
     const cab = look?.id === 'tell11' || look?.id === 'see11';
-    const front = look?.id === 'mural' || summit || cab;
+    const drum = look?.id === 'see12' || look?.id === 'tell12';
+    const nursery = look?.id === 'tell13' || look?.id === 'deduce13';
+    const pasture = look?.id === 'see13';
+    const splitRing = look?.id === 'see14', splice = look?.id === 'tell14';
+    const reverseSheet = look?.id === 'tell15';
+    const sheetScene = reverseSheet || look?.id === 'see15';
+    const quilt = look?.id === 'eastQuilt' || look?.id === 'westQuilt';
+    const sketch = look?.id === 'tell16';
+    const repair = look?.id === 'deduce16';
+    const cedar = sketch || repair || look?.id === 'see16' || look?.id === 'traceA16' || look?.id === 'traceB16' || look?.id === 'traceC16';
+    const flagScene = look?.id === 'see17' || look?.id === 'tell17';
+    const inkScene = look?.id === 'see18' || look?.id === 'tell18';
+    const leaf = look?.id === 'jadeLeaf' || look?.id === 'plumLeaf';
+    const indoorClose = !!look && !look.to && !!workshops[maps[this.map].lot ?? ''];
+    const proofDesk = indoorClose || /^inspect-room-reach2[679]-/.test(look?.id ?? '') || look?.id === 'inspect-room-reach20-10--5' || look?.id==='inspect-room-reach22--10-4' || look?.id==='inspect-room-reach23-10--5';
+    const recipeLead = look?.id==='see21' || look?.id==='tell21' ? 'keel'
+      : look?.id==='see22' || look?.id==='tell22' ? 'loren'
+      : look?.id==='deduce22' || look?.id==='traceA22' || look?.id==='traceB22' || look?.id==='traceC22' ? 'sefi'
+      : look?.id==='see23' || look?.id==='tell23' ? 'lien' : '';
+    const flourScene = look?.id === 'see20' || look?.id === 'tell20';
+    const printScene = !!recipeLead || flourScene || look?.id === 'see19' || look?.id === 'tell19' || look?.id === 'deduce19' ||
+      look?.id === 'traceA19' || look?.id === 'traceB19' || look?.id === 'traceC19';
+    const watchScene = /^(see|tell|trace[ABC]|deduce)2[4-9]$/.test(look?.id ?? '');
+    const watchPartner = look?.id==='see25'||look?.id==='tell25' ? 'sefi' : look?.id.endsWith('27') ? 'frey'
+      : look?.id==='see28' || look?.id==='tell28' ? 'keel' : 'lien';
+    const pair = watchScene || printScene || inkScene || flagScene || cedar || drum || nursery || pasture || splitRing || splice || sheetScene;
+    const redFlag = look?.id === 'turnFlag', sled = look?.id === 'redSled';
+    const front = proofDesk || leaf || redFlag || sled || look?.id === 'mural' || summit || cab || pair || quilt;
     if (front) dir.z = target.z + 1;
     else if (look && dir.distanceTo(target) < 0.1) dir.x -= 1;
+    if (drum) {
+      dir.x = target.x - .56;
+      dir.z = target.z + Math.sign(target.z);
+    }
+    if (splitRing || splice) dir.set(target.x - 1.05, target.y, target.z + (splitRing ? .49 : .12));
+    if (sheetScene) dir.set(reverseSheet ? .85 : -.85, target.y, reverseSheet ? -1.17 : 3.16);
+    if (sled) dir.set(target.x + 1.39,target.y,target.z + .22);
+    if (redFlag) dir.set(target.x + .91, target.y, target.z + .44);
+    if (proofDesk) dir.set(target.x-.98,target.y,target.z+.92);
+    if (indoorClose) dir.set(target.x + (target.x > 0 ? -1.1 : 1.1),target.y,target.z+.38);
+    if (watchScene) {
+      const distance = look?.id==='tell28' ? 2.12 : look?.id==='tell24' || look?.id==='tell27' ? 1.04 : 1.31;
+      dir.set(target.x-distance,target.y,target.z+(look?.id==='tell28' ? -.12 : .46));
+    }
+    if (printScene) {
+      const sleeve=look?.id==='tell21';
+      dir.set(target.x-(sleeve ? 1.19 : 1.39),target.y,target.z+(sleeve || recipeLead==='sefi' ? .217 : .45));
+    }
+    if (inkScene) dir.set(target.x - 1.24,target.y,target.z + .26);
+    if (leaf) dir.set(target.x - .9,target.y,target.z + .39);
+    if (flagScene) dir.set(target.x - 1, target.y, target.z + .42);
+    if (cedar) dir.set(target.x - (sketch ? 1.04 : 1.38), target.y, target.z + (sketch ? -1.14 : .57));
+    if (quilt) dir.set(target.x - .77, target.y, target.z + .68);
+    if (pasture) dir.set(target.x-1.17,target.y,target.z+.19);
+    if (nursery) dir.set(-.56,0,5.45);
     if (summit) dir.x = target.x - 0.55;
     const toward = look ? target.clone().sub(dir) : this.point(p).sub(this.point(from));
     if (toward.length() > 0.1)
@@ -1475,8 +1869,46 @@ export class Scene {
     this.light.position.copy(dir).add(vector(-0.3, 1.48, 0.61));
     this.light.intensity = 11 + Math.sin(now * 6);
     this.coats.forEach((cloth,i) => { cloth.rotation.x = still ? 0 : .13*Math.sin(now*1.7 + i*1.2); });
+    if (this.sheet) {
+      this.sheet.rotation.x = still || !s.flags.includes('first15') ? 0 : .087 * Math.sin(now * 1.86);
+    }
+    if (this.flagCable) this.flagCable.visible = !flagScene;
+    if (this.messageFlag) this.messageFlag.rotation.x = still ? 0 : .18*Math.sin(now*2.2) + .052*Math.sin(now*4.4);
+    if (this.master) {
+      const rising = look?.id==='see23';
+      this.master.visible = rising || s.flags.includes('see23');
+      this.master.position.set(0,rising ? 1.348 : 1.074,rising ? target.z-.736 : -3.03);
+    }
+    this.vigil?.(still?0:now);
+    this.houseMotion?.(still?0:now);
+    if (this.recipe) turnRecipe(this.recipe,now,still,s.flags);
+    if (this.press) runPress(this.press,now,still,s.flags);
+    if (this.alley) moveAlley(this.alley,now,s.flags,still);
+    if (this.fork) this.fork.rotation.z = still || !repair ? 0 : .043*Math.sin(now*30);
     if (this.basin) this.basin.position.y = still ? 0 : .056*Math.sin(now*2.1);
     if (this.bucket) this.bucket.rotation.z = still ? 0 : .09*Math.sin(now*2.4);
+    if (this.signals) {
+      const { pennant, ring, sparks, plates } = this.signals;
+      pennant.rotation.y = still ? 0 : .34 * Math.sin(now * 4);
+      const beat = now % 3.4;
+      const reply = beat < .45 ? Math.sin(beat * Math.PI / .45)
+        : beat > .82 && beat < 1.98 ? Math.sin((beat - .82) * Math.PI / 1.16) : 0;
+      pennant.rotation.z = still ? 0 : s.flags.includes('lunchSent') ? .46 * reply : .085 * Math.sin(now * 6);
+      ring.rotation.z = -.19 + (still || s.flags.includes('see14') ? 0 : .13 * Math.sin(now * 2));
+      sparks.rotation.z = still ? 0 : now * 2;
+      sparks.scale.setScalar(still ? 1 : .84 + .3 * Math.sin(now * 18));
+      plates.position.y = 2.4 + (!still && s.flags.includes('vow2-0') ? .08 * Math.sin(now * 7) : 0);
+    }
+    if (this.flock) {
+      const {west,east,sleeping,beds} = this.flock;
+      const t = now % 3.6;
+      const one = still || t >= .56 ? 0 : Math.sin(Math.PI*t/.56);
+      const two = still || t < .78 || t >= 1.34 ? 0 : Math.sin(Math.PI*(t-.78)/.56);
+      west.rotation.z = -.33*(one+two);
+      east.rotation.z = .33*two;
+      sleeping.rotation.z = -.45 + .05*Math.sin(now*1.6);
+      beds.rotation.z = s.flags.includes('deduce13') && !still && t>1 ? .062*Math.sin((t-1)*7.25)*Math.exp(1-t) : 0;
+    }
     if (this.freightTrain && look?.id === 'see11') {
       const train = this.freightTrain.position;
       train.x = still ? 0 : Math.min(0, train.x + dt * 1.25);
@@ -1502,7 +1934,10 @@ export class Scene {
       const beat = now % 5;
       this.ropeLoop.position.x = still || beat >= 1.8 || s.flags.includes('tell5') ? 0 : .22*Math.sin(beat*Math.PI/.6)**2;
     }
-    if (this.shoal && this.map === 'reach4') {
+    if (this.shoal && this.map === 'reach12') {
+      const end = look?.id === 'tell12' || s.flags.includes('stand12');
+      swim(this.shoal, now, end ? -1 : look?.id === 'see12' || !s.flags.includes('see12') ? 1 : 0);
+    } else if (this.shoal && this.map === 'reach4') {
       const speed = s.flags.includes('first4') ? 1.89 : 1.04;
       this.shoal.position.set(still ? -4 : (now * speed + 12) % 27 - 16, -.103 + .019*Math.sin(now*3), -1 + .29*Math.sin(now*1.4));
     } else if (this.shoal) this.shoal.position.set((now * .97 + 18) % 32 - 18, Math.sin(now * 1.8) * .15, 2 + Math.sin(now * .65));
@@ -1534,7 +1969,23 @@ export class Scene {
       b.position.set(x + (Math.sin(a) * len) / 2, y, z - (Math.cos(a) * len) / 2);
     }
     this.pulse.forEach((v, i) => (v.material.opacity = 0.73 + Math.sin(now * 3 + i) * 0.24));
-    if (this.map === 'pipes' || this.map === 'ridge' || this.map === 'reach6') {
+    if (this.map === 'reach18') {
+      if (this.homeWord) {
+        const beat = still ? 1 : Math.min(1, (this.homeWord.userData.age ?? 0) + dt*1.2);
+        this.homeWord.userData.age = beat;
+        this.homeWord.position.y = 3.44 + .62*(1-beat*beat);
+      }
+      // Rain is drawn back up into the shell until the intake is cleared.
+      if (!still && this.sparks.visible) {
+        const drops = this.sparks.geometry.getAttribute('position'), reverse = this.actors.has('raid18');
+        for (let i=0; i<drops.count; i++) {
+          const rising = reverse && Math.abs(drops.getX(i)-7) < 3 && Math.abs(drops.getZ(i)) < 2.5;
+          const y = drops.getY(i) + dt*(rising ? 3.1 : -5.2-i%4*.61);
+          drops.setY(i, (y+7)%7);
+        }
+        drops.needsUpdate = true;
+      }
+    } else if (this.map === 'pipes' || this.map === 'ridge' || this.map === 'reach12' || this.map === 'reach14' || this.map === 'reach15' || this.map === 'reach16' || this.map === 'reach17' || this.map === 'reach6') {
       const snow = this.sparks.geometry.getAttribute('position');
       if (!still && this.sparks.visible) {
         for (let i = 0; i < snow.count; i++) {
@@ -1557,20 +2008,25 @@ export class Scene {
         vector(Math.sin(angle), 0.82, Math.cos(angle)).normalize(),
       ).intersectsBox(box);
     const separation = (a: number) => toward.x * Math.cos(a) - toward.z * Math.sin(a);
-    const desired = front ? yaw : look
+    const requested = this.hd ? yaw : reverseSheet ? Math.PI - .08 : sheetScene || cedar || flagScene || inkScene || watchScene || printScene || proofDesk || leaf ? .08 : front ? yaw : look
       ? ([yaw, -0.52, 1.1, -1.48, 1.85, -2.4, 3.1].find(
           (a) =>
             Math.abs(separation(a)) > 0.77 &&
             !this.blockers.some((b) => blocked(target, a, b.box) || blocked(dir, a, b.box)),
         ) ?? Math.atan2(-toward.z, toward.x) % Math.PI)
       : yaw;
-    this.angle += (desired - this.angle) * ease;
+    const desired = requested;
+    // Cut to the far bank without spinning through the sheet.
+    if (!this.view && this.sheet && Math.abs(desired - this.angle) > 2.6) this.angle = desired;
+    else this.angle += (desired - this.angle) * ease;
     const side = separation(desired) > 0 ? 1 : -1;
     const face = front ? 2 : look ? (side === 1 ? 1 : 3) : this.facing;
-    this.hero.material.map = texture(heroes[s.active[0]][2], frame, face);
-    this.friend.material.map = texture(heroes[s.active[1]][2], frame, face);
+    // Show the two speakers even when the player has left one of them in reserve.
+    this.hero.material.map = pair ? texture(watchScene ? watchPartner : recipeLead ? recipeLead : flourScene ? 'sefi' : printScene ? 'ido' : splitRing || splice || repair || flagScene ? 'keel' : cedar ? 'loren' : pasture ? 'sefi' : 'lien', 0, 1) : texture(heroes[s.active[0]][2], frame, face);
+    this.friend.material.map = look?.id === 'tell29' ? texture('loren-seated')
+      : pair ? texture(watchScene ? 'loren' : inkScene || printScene ? 'frey' : 'ido', 0, 3) : texture(heroes[s.active[1]][2], frame, face);
     const map = maps[this.map];
-    if (this.followers.length || this.map === 'reach11' || this.map === 'reach9' || this.map === 'reach8' || this.map === 'reach7' || this.map === 'reach6' || this.map === 'reach5' || map.inside || this.map === 'square' || this.map === 'quay' || this.map === 'locks' || this.map === 'station' || this.map === 'pipes' || this.map === 'ridge' || this.map === 'dial' || this.map === 'spire' || map.region === 'forest') {
+    if (this.followers.length || this.vigil || this.recipe || this.press || this.alley || this.map === 'reach18' || this.messageFlag || this.fork || this.sheet || this.map === 'reach14' || this.map === 'reach13' || this.map === 'reach12' || this.map === 'reach11' || this.map === 'reach9' || this.map === 'reach8' || this.map === 'reach7' || this.map === 'reach6' || this.map === 'reach5' || map.inside || this.map === 'square' || this.map === 'quay' || this.map === 'locks' || this.map === 'station' || this.map === 'pipes' || this.map === 'ridge' || this.map === 'dial' || this.map === 'spire' || map.region === 'forest') {
       // Follow actual tiles around corners and across ramps. Start on adjacent walkable tiles after a transfer.
       if (!this.footprints.length) {
         const directions = map.inside
@@ -1605,15 +2061,17 @@ export class Scene {
         unit.material.map = texture(heroes[s.active[i + 1]][2], frame, facing);
         if (
           unit.position.distanceTo(this.hero.position) < 0.55 ||
-          ((streetIndex(this.map) >= 0 || this.map === 'pipes' || this.map === 'ridge' || this.map === 'dial' || this.map === 'spire' || this.map === 'train') && [...this.actors.values()].some(a => a.position.distanceTo(unit.position) < .76)) ||
+          ((map.lot || streetIndex(this.map) >= 0 || this.map === 'pipes' || this.map === 'ridge' || this.map === 'dial' || this.map === 'spire' || this.map === 'train') && [...this.actors.values()].some(a => a.position.distanceTo(unit.position) < .76)) ||
           party.slice(0, i).some((a) => a.position.distanceTo(unit.position) < 0.55)
         )
           unit.visible = false;
       }
     }
     if (look) {
-      this.friend.position.x = dir.x - side * 1.12 * Math.cos(this.angle);
-      this.friend.position.z = dir.z + side * 1.12 * Math.sin(this.angle);
+      this.friend.position.x = sheetScene ? -dir.x : watchScene || cedar || flagScene || inkScene || printScene || proofDesk ? 2*target.x-dir.x : splitRing || splice ? target.x + (splitRing ? 1.89 : 1.39) : pasture ? target.x + 1.54 : pair ? dir.x + 1.12 : dir.x - side * 1.12 * Math.cos(this.angle);
+      this.friend.position.z = pair ? dir.z : dir.z + side * 1.12 * Math.sin(this.angle);
+      if (indoorClose) this.friend.visible = false;
+      if (look.id === 'tell29') this.friend.position.set(target.x,target.y+.945,target.z+.26);
       const npc = this.actors.get(look.id);
       if (npc && look.art !== 'cat' && !encounters[look.id])
         npc.material.map = texture(look.art, 0, 4 - face);
@@ -1632,14 +2090,32 @@ export class Scene {
       focus.x = T.MathUtils.clamp(focus.x, -limit, limit);
       focus.z = T.MathUtils.clamp(focus.z, 2 - map.d, map.d - 3);
     }
+    if (drum) focus.set(target.x, .12, target.z + .6);
+    if (splitRing || splice) focus.set(target.x + .22, target.y + .69, target.z + .32);
+    if (sheetScene) focus.set(0,reverseSheet ? 2.26 : 1.32,reverseSheet ? -.49 : 2.49);
+    if (sled) focus.set(target.x,target.y + .34,target.z);
+    if (redFlag) focus.set(target.x, target.y + .58, target.z);
+    if (watchScene || printScene || proofDesk) focus.set(target.x,target.y+.69,target.z);
+    if (inkScene || leaf) focus.set(target.x,target.y+.65,target.z);
+    if (flagScene) focus.set(target.x,target.y + .89,target.z-.19);
+    if (cedar) focus.set(target.x, target.y + (sketch ? .55 : .7), target.z);
+    if (quilt) focus.set(target.x, target.y + .8, target.z - .32);
+    if (pasture) focus.set(target.x,.55,target.z+.16);
+    if (nursery) focus.set(0, .62, 4.46);
     if (cab) focus.set(-.56, 1.18, 3.04);
     this.focus.lerp(focus, ease);
+    if (this.view) {
+      this.view.prepare();
+      return this.view.draw();
+    }
+    // Orthographic editor and style comparison retain their own visibility rules.
+    const occluded = (at: T.Vector3, box: T.Box3) => blocked(at, this.angle, box);
     const sightRange = this.map === 'dial' ? 5.5 : this.map === 'trail' ? 5 : 4;
-    for (const b of this.blockers) {
+    if (!this.hd) for (const b of this.blockers) {
       const hide =
         (!talking && !!b.obscured?.some(site => Math.hypot(site.x-dir.x, site.z-dir.z) < sightRange)) ||
-        ((talking || !map.inside || b.box.max.y >= eyeLevel) && blocked(dir, this.angle, b.box)) ||
-        (!!look && (blocked(target, this.angle, b.box) || blocked(this.friend.position, this.angle, b.box)));
+        ((talking || !map.inside || b.box.max.y >= eyeLevel) && occluded(dir, b.box)) ||
+        (!!look && (occluded(target, b.box) || occluded(this.friend.position, b.box)));
       // Stacked translucent roof tiles can still hide the cast in close-ups.
       b.obj.visible = !(talking && hide);
       if (hide === b.faded) continue;
@@ -1664,6 +2140,7 @@ export class Scene {
       .copy(this.focus)
       .add(vector(Math.sin(this.angle) * 31, 25.42, Math.cos(this.angle) * 31));
     this.camera.lookAt(this.focus);
-    this.renderer.render(this.scene, this.camera);
+    if (draw) draw();
+    else this.renderer.render(this.scene, this.camera);
   }
 }

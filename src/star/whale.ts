@@ -80,7 +80,7 @@ export function whaleFloor(b: Box, x: number, z: number, flags: string[]) {
 }
 
 // The tower's cold lens catches moonlight. Only the cook's lamp burns.
-export function whaleTower(b: Box, p: Group, light: Light, roof: number) {
+export function whaleTower(b: Box, p: Group, light: Light, roof: number, roofGroup = p) {
   const block = (
     x: number,
     y: number,
@@ -91,7 +91,7 @@ export function whaleTower(b: Box, p: Group, light: Light, roof: number) {
     c: number,
     m = -1,
     angle = 0,
-  ) => b(x, y, z - 0.21, w, h, d, c, m, p, 0, angle);
+  ) => b(x, y, z - 0.21, w, h, d, c, m, y >= 6.9 ? roofGroup : p, 0, angle);
   for (let i = 0; i < 12; i++) {
     const w = 2.84 - i * 0.085;
     block(0, 0.215 + i * 0.42, 0, w, 0.43, w, i >= 6 && i <= 8 ? red : ivory);

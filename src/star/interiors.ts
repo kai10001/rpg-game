@@ -518,9 +518,17 @@ export function fixture(
         b(i * 0.91, 0.38, 0.43, 0.73, 0.72, 0.14, ink);
         b(i * 0.91, 0.38, 0.51, 0.54, 0.53, 0.07, wood);
         b(i * 0.91, 0.38, 0.57, 0.19, 0.19, 0.08, brass);
-        b(i * 1.32, 1.26, -0.27, 0.12, 2.4, 0.12, oak);
+        if (!models.includes('fabric')) b(i * 1.32, 1.26, -0.27, 0.12, 2.4, 0.12, oak);
       }
       b(0, 0.79, 0, 2.96, 0.17, 0.96, honey);
+      if (models.includes('fabric')) {
+        for (let i = -1; i <= 1; i++) {
+          for (let j = 0; j < 3 - i; j++)
+            b(i * .87, .96 + j * .17, 0, .8, .17, .74, j % 2 ? linen : i ? 0x247377 : red);
+          b(i * .87, 1.14 - i * .085, 0, .085, .55 - i * .17, .78, wood);
+        }
+        break;
+      }
       for (let i = -3; i <= 3; i++) {
         const dye = i % 2 ? 0x247377 : linen;
         box(i * 0.43, 2.39, 0, 0.44, 0.12, 1.12, dye, -1, parent, 0.23);

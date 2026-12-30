@@ -1,8 +1,13 @@
+import { errands, shifts, vigilArt, vigilFoes, vigilHands, vigilHints, vigilReports, vigilVisit } from './vigil';
+import { vigilArena } from './vigil-art';
+import { recipeFoes, recipeHands, recipeSprites, recipeVisit } from './recipe';
+import { recipeArena, flourArena, alleyArena, courtArena } from './ink-arena';
 import { trainFlags } from './train';
 import { trainArena } from './train-arena';
 import { spireArena } from './spire-arena';
 import { vaultArena } from './vault-arena';
 import { capeArena } from './cape-arena';
+import { ridgeArena } from './ridge-arena';
 import { carOrder } from './station';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -66,6 +71,658 @@ function checkPaths(id: (typeof ids)[number], flags: string[] = []) {
     }
   return seen;
 }
+test('守夜六站的常設便道、機關捷徑、工作動線與巡邏都能通行', () => {
+  for (let n = 24; n <= 29; n++) {
+    const id = reachId(n),
+      map = maps[id],
+      shift = shifts[n];
+    const point = (k: string) => map.sites.find((p) => p.id === k + n)!;
+    assert.equal(point('backWay').to, n === 24 ? 'dial' : reachId(n - 1));
+    if (n === 29) assert.ok(point('depart').x < 0);
+    else assert.equal(point('ahead').to, reachId(n + 1));
+    assert.equal(new Set(map.sites.map(key)).size, map.sites.length);
+    assert.equal(shift.locals.length, n === 25 ? 0 : 3);
+    const before = route(id, point('middle'), point('tell'), [])!;
+    const after = route(id, point('middle'), point('tell'), ['middle' + n])!;
+    assert.ok(before.length - after.length >= 8, map.name);
+    assert.ok(after.some((p) => !open(id, p, [])));
+    for (const flags of [[], ['middle' + n]]) {
+      const cells = checkPaths(id, flags);
+      for (const p of map.sites) {
+        assert.ok(cells.has(key(p)), p.id);
+        if (!vigilFoes.includes(p.id) && !vigilHands.includes(p.id)) continue;
+        const track = new Set<string>();
+        for (let i = 0; i < 480; i++) {
+          const walker = forestPatrol(p.id, p, i / 16)!;
+          const q = cell(Math.round(walker.x), Math.round(walker.z));
+          track.add(key(q));
+          assert.ok(cells.has(key(q)), p.id + key(q));
+          assert.equal(height(id, q), height(id, p));
+          assert.ok(!map.sites.some((t) => t !== p && key(t) === key(q)), p.id + key(q));
+        }
+        assert.ok(track.size >= 3, p.id);
+      }
+    }
+  }
+});
+
+test('一人領鐘和全城接力都能查杯耳、依倒影靠岸、點亮第十三席並開西門', () => {
+  for (const side of [0, 1]) {
+    const s = fresh();
+    s.flags.push('oath');
+    for (let n = 24; n <= 29; n++) {
+      const map = reachId(n);
+      s.location = pos(map);
+      const site = (k: string) => maps[map].sites.find((p) => p.id === k + n)!;
+      assert.ok(locked(s, 'middle' + n) && gone(s, site('tell')));
+      assert.ok(complete(s, 'see' + n));
+      if (n === 27) assert.equal(conversation(s, n, 'see')[0][1], section(n).paths[side][2]);
+      // The three mechanisms remain independent of clue order and optional errands.
+      for (const k of ['middle', 'last', 'first']) {
+        assert.ok(vigilHints[k + n] && vigilReports[k + n]);
+        assert.ok(complete(s, k + n));
+        assert.ok(!gone(s, site(k)));
+      }
+      if (n === 25 || n === 28) {
+        assert.ok(gone(s, site('raid')));
+        for (const k of ['traceB', 'traceC', 'traceA']) {
+          assert.ok(!complete(s, 'deduce' + n, cases[n].solution));
+          assert.ok(complete(s, k + n));
+          assert.ok(!gone(s, site(k)));
+        }
+        assert.ok(!complete(s, 'deduce' + n, 2));
+        assert.ok(complete(s, 'deduce' + n, n === 25 ? 0 : 1));
+      }
+      for (const k of ['raid', 'stand']) {
+        const p = site(k);
+        assert.ok(!gone(s, p) && gone(s, site('tell')));
+        assert.equal(fight(s, p.id).enemies[0].art, p.art);
+        assert.ok(vigilArt.includes(p.art) && vigilArena(p.id).includes('data-vigil="' + p.id + '"'));
+        reward(s, p.id);
+        assert.ok(gone(s, p));
+      }
+      assert.ok(!gone(s, site('tell')));
+      if (n === 26) assert.ok(!complete(s, 'tell26'));
+      assert.ok(complete(s, 'tell' + n, side));
+      assert.ok(gone(s, site('tell')));
+    }
+    assert.equal(chosen(s, 4), section(29).paths[side]);
+    assert.ok(route('dial', maps.dial.entry, maps.dial.sites.find((p) => p.id === 'remnant')!, s.flags));
+    assert.ok(!errands.some((e) => s.flags.includes(e.done)));
+  }
+});
+
+test('守夜人的六件小事可分開或接續辦理，跨圖回訪只給一次謝禮', () => {
+  const all = ids.flatMap((m) => maps[m].sites);
+  const visit = (id: string, flags: string[]) => {
+    const p = all.find((s) => s.id === id)!;
+    const v = vigilVisit(p, flags)!;
+    assert.ok(v.line.length > 0);
+    if (v.flag) flags.push(v.flag);
+    return v;
+  };
+  const chain: string[] = [];
+  for (const task of errands) {
+    for (const flags of [[], chain]) {
+      assert.equal(visit(task.target, flags).flag, undefined);
+      assert.equal(visit(task.source, flags).flag, task.found);
+      assert.equal(visit(task.source, flags).flag, undefined);
+      const result = visit(task.target, flags);
+      assert.equal(result.item, task.item);
+      assert.equal(result.flag, task.done);
+      assert.equal(visit(task.target, flags).item, undefined);
+      assert.equal(visit(task.source, flags).flag, undefined);
+      if (flags === chain && task.target === 'warmShelf') assert.match(result.line, /錫甲蟲/);
+      if (flags === chain && task.target === 'lowWick') assert.match(result.line, /湯杓/);
+    }
+  }
+  assert.equal(chain.length, 12);
+  assert.match(visit('wrapHand', chain).line, /睡著/);
+  assert.match(visit('pierAunt', chain).line, /鐘匠/);
+  assert.notEqual(visit('doorSinger', ['vow4-1']).line, visit('doorSinger', ['vow4-0']).line);
+});
+
+test('書脊橋、菜園與食堂都有常通的步道，縫頁、浮板和送餐板能分別縮短路程', () => {
+  for(const [n,before,after,x,z] of [[21,25,5,0,2],[22,30,10,-5,-4],[23,13,5,-2,-2]]) {
+    const map=reachId(n), m=maps[map];
+    const site=(id:string)=>m.sites.find(p=>p.id===id)!;
+    assert.equal(site('backWay'+n).to,reachId(n-1));
+    if(n<23) assert.equal(site('ahead'+n).to,reachId(n+1));
+    else assert.equal(site('depart23').art,'gate');
+    for(const flags of [[],['middle'+n]]) {
+      const seen=checkPaths(map,flags);
+      for(const p of m.sites) assert.ok(seen.has(key(p)),p.id);
+      assert.equal(open(map,cell(x,z),flags),!!flags.length);
+      const steps=route(map,site('middle'+n),site('tell'+n),flags)!;
+      assert.equal(steps.length,flags.length?after:before);
+      assert.equal(steps.some(p=>p.x===x && p.z===z),!!flags.length);
+      for (const p of m.sites.filter(p=>recipeFoes.includes(p.id)||recipeHands.includes(p.id))) {
+        for(let i=0;i<240;i++) {
+          const loc=forestPatrol(p.id,p,i/10)!;
+          const at=cell(Math.round(loc.x),Math.round(loc.z));
+          assert.ok(open(map,at,flags),p.id);
+          assert.equal(height(map,at),height(map,p));
+          if(recipeHands.includes(p.id)) assert.ok(at.z>=6);
+          if(recipeFoes.includes(p.id)) assert.ok(at.z<=1);
+        }
+      }
+    }
+  }
+  assert.equal(maps.reach22.sites.find(p=>p.to?.startsWith('room-'))?.to,'room-reach22--10-4');
+  assert.equal(maps.reach23.sites.find(p=>p.to?.startsWith('room-'))?.to,'room-reach23-10--5');
+});
+test('兩種食譜都能縫回書脊橋、辨識北畦，再與師傅共餐。支線不擋主線',()=>{
+  for(const side of [0,1]) {
+    const s=fresh();
+    s.flags.push('tell20',decision(3,side));
+    assert.equal(conversation(s,21,'see')[0][1],section(21).paths[side][2]);
+    for(const n of [21,22,23]) {
+      s.location=pos(reachId(n));
+      const site=(id:string)=>maps[reachId(n)].sites.find(p=>p.id===id)!;
+      const hidden=(id:string)=>gone(s,site(id+n));
+      assert.ok(hidden('tell') && locked(s,'middle'+n));
+      assert.ok(complete(s,'see'+n) && complete(s,'last'+n));
+      if(n===22) {
+        assert.ok(site('traceA22').x>0 && site('traceB22').z>0 && site('traceC22').z<0);
+        for(const suffix of ['C','A','B']) {
+          assert.ok(!complete(s,'deduce22',2));
+          assert.ok(complete(s,'trace'+suffix+'22'));
+        }
+        assert.ok(!complete(s,'deduce22',0) && !complete(s,'deduce22',1) && hidden('raid'));
+        assert.ok(complete(s,'deduce22',2) && hidden('raid'));
+      }
+      assert.ok(complete(s,'middle'+n) && complete(s,'first'+n));
+      assert.ok(!hidden('raid') && hidden('stand'));
+      for(const id of ['raid'+n,'stand'+n]) {
+        assert.ok(!gone(s,site(id)) && hidden('tell'));
+        assert.equal(fight(s,id).enemies[0].art,recipeSprites[recipeFoes.indexOf(id)]);
+        assert.ok(recipeArena(id).includes(id));
+        reward(s,id);
+        assert.ok(gone(s,site(id)));
+      }
+      assert.ok(!hidden('tell') && complete(s,'tell'+n) && hidden('tell'));
+      assert.ok(!hidden('first') && !hidden('see'));
+    }
+    assert.equal(chosen(s,3),section(23).paths[side]);
+    assert.equal(section(23).hub,'stacks');
+  }
+});
+test('半枚書籤、第二個春天與圖畫餐牌可跨區回訪，獎勵各領一次',()=>{
+  const flags:string[]=[];
+  const visit=(id:string)=>{
+    const p=ids.flatMap(k=>maps[k].sites).find(p=>p.id===id)!;
+    const reply=recipeVisit(p,flags)!;
+    if(reply.flag) flags.push(reply.flag);
+    return reply;
+  };
+  for(const id of ['halfSun','spareFurrow','sunOrder','quietDiner']) assert.equal(visit(id).flag,undefined);
+  visit('lostTab');
+  assert.equal(visit('halfSun').item,0);
+  assert.match(visit('soupHost').line,/半張票/);
+  visit('inspect-room-reach22--10-4');
+  assert.equal(visit('spareFurrow').item,2);
+  assert.match(visit('bowlPage').line,/三片新葉/);
+  visit('inspect-room-reach23-10--5');
+  assert.equal(visit('quietDiner').item,undefined);
+  assert.match(visit('sunOrder').line,/菜園送來/);
+  assert.equal(visit('quietDiner').item,1);
+  for(const id of ['halfSun','spareFurrow','quietDiner']) assert.equal(visit(id).item,undefined);
+  assert.deepEqual(flags,['tabFound','tabHome','spareSeed','secondSpring','sunMenu','sunPlate','sunServed']);
+});
+test('麥粉印刷間的收料、晾紙和校樣間都有安全動線，橫橋能縮短送紙路程', () => {
+  const m = maps.reach20;
+  const site = (id:string) => m.sites.find(p => p.id === id)!;
+  const door = 'enter-room-reach20-10--5';
+  assert.equal(site(door).to, 'room-reach20-10--5');
+  assert.equal(site('backWay20').to, 'reach19');
+  assert.equal(site('ahead20').to, 'reach21');
+  for (const id of ['see20','pressBaker','flourRunner','proofChild','proofClip','first20']) {
+    assert.ok(route('reach20',m.entry,site(id),[])!.every(p => p.z >= 2),id);
+  }
+  assert.ok(route('reach20',site('proofClip'),site(door),[])!.every(p => p.x>=5 && p.z>=-3));
+  for (const flags of [[],['middle20']]) {
+    const seen = checkPaths('reach20',flags);
+    for (const p of m.sites) assert.ok(seen.has(key(p)),p.id);
+    const path = route('reach20',site('middle20'),site('last20'),flags)!;
+    assert.equal(path.length, flags.length ? 10 : 20);
+    assert.ok(path.some(p => p.x===0 && p.z===(flags.length ? -2 : -8)));
+    for (const id of ['flourRunner','raid20','stand20']) {
+      for (let i=0;i<180;i++) {
+        const p = forestPatrol(id,site(id),i/10)!;
+        const tile = cell(Math.round(p.x),Math.round(p.z));
+        assert.ok(open('reach20',tile,flags),id);
+        assert.equal(height('reach20',tile),height('reach20',site(id)));
+        if (id==='flourRunner') assert.equal(tile.z,7);
+        if (id==='raid20') assert.ok(tile.x<=-5 && tile.z<=-3);
+        if (id==='stand20') assert.ok(tile.x>=3 && tile.z<=-5);
+      }
+    }
+  }
+});
+test('印刷間可提前校對，冷卻後才出現哨鴉，封版必須二選一才能上書脊橋', () => {
+  for (const side of [0,1]) {
+    const s = fresh();
+    s.location = pos('reach20');
+    const hidden = (id:string) => gone(s,maps.reach20.sites.find(p => p.id===id)!);
+    assert.ok(locked(s,'see20'));
+    s.flags.push('tell19');
+    assert.ok(locked(s,'first20') && complete(s,'see20'));
+    assert.ok(complete(s,'last20') && complete(s,'middle20') && hidden('raid20'));
+    assert.ok(complete(s,'first20') && !hidden('raid20') && hidden('stand20'));
+    assert.equal(fight(s,'raid20').enemies[0].art,'cindercrow');
+    assert.match(flourArena(false),/ovens/);
+    reward(s,'raid20');
+    assert.ok(!hidden('stand20') && hidden('tell20'));
+    assert.equal(fight(s,'stand20').enemies[0].art,'pagekiln');
+    assert.match(flourArena(true),/editions/);
+    reward(s,'stand20');
+    assert.ok(!hidden('tell20') && !complete(s,'tell20') && locked(s,'see21'));
+    assert.ok(complete(s,'tell20',side) && hidden('tell20') && !locked(s,'see21'));
+    assert.ok(!complete(s,'tell20',1-side) && !hidden('see20') && !hidden('last20'));
+    assert.equal(chosen(s,3),section(20).paths[side]);
+  }
+});
+test('活字巷的鋪面、飯攤與線索在安全區，開通送版橋後能從東邊直上試印臺', () => {
+  const m = maps.reach19;
+  const site = (id:string) => m.sites.find(p => p.id === id)!;
+  const door = 'enter-room-reach19--10-4';
+  assert.equal(site(door).to, 'room-reach19--10-4');
+  assert.equal(site('backWay19').to, 'reach18');
+  assert.equal(site('ahead19').to, 'reach20');
+  for (const id of [door,'see19','traceA19','traceB19','traceC19','deduce19','sortMaster','riceSeller','warmSort']) {
+    const steps = route('reach19',m.entry,site(id),[])!;
+    assert.ok(steps.every(p => p.x <= 5 && p.z >= 2), id);
+  }
+  for (const flags of [[], ['middle19']]) {
+    const seen = checkPaths('reach19',flags);
+    for (const p of m.sites) assert.ok(seen.has(key(p)),p.id);
+    const path = route('reach19',site('middle19'),site('last19'),flags)!;
+    assert.equal(path.length,flags.length ? 7 : 37);
+    if (flags.length) assert.ok(path.every(p => p.x===6));
+    else assert.ok(path.some(p => p.x===-7 && p.z===0));
+    for (const id of ['sortRunner','raid19','stand19']) {
+      for (let i=0;i<180;i++) {
+        const p = forestPatrol(id,site(id),i/10)!;
+        const tile = cell(Math.round(p.x),Math.round(p.z));
+        assert.ok(open('reach19',tile,flags),id);
+        assert.equal(height('reach19',tile),height('reach19',site(id)));
+        if (id==='sortRunner') assert.equal(tile.z,8);
+        if (id==='raid19') {
+          assert.ok(tile.x>=6 && tile.z>=4);
+          assert.ok(Math.hypot(p.x-site('riceSeller').x,p.z-site('riceSeller').z) > 1.1);
+        }
+        if (id==='stand19') assert.ok(tile.x<=-3 && tile.z<=-5);
+      }
+    }
+  }
+});
+test('活字巷可先排機關、亂序找線索，重試鏡像排字後能完成兩場遭遇及拓印', () => {
+  const s = fresh();
+  s.location = pos('reach19');
+  const hidden = (id:string) => gone(s,maps.reach19.sites.find(p => p.id===id)!);
+  assert.ok(locked(s,'see19'));
+  s.flags.push('tell18');
+  assert.ok(locked(s,'first19') && complete(s,'see19'));
+  assert.ok(complete(s,'last19') && complete(s,'middle19'));
+  for (const clue of ['traceC19','traceB19','traceA19']) {
+    assert.ok(!complete(s,'deduce19',1) && complete(s,clue) && !hidden(clue));
+  }
+  assert.ok(!complete(s,'deduce19',0) && !complete(s,'deduce19',2) && hidden('raid19'));
+  assert.ok(complete(s,'deduce19',1) && !hidden('raid19'));
+  assert.equal(fight(s,'raid19').enemies[0].art,'pastemoth');
+  assert.match(alleyArena(false),/paste-rack/);
+  reward(s,'raid19');
+  assert.ok(hidden('stand19') && complete(s,'first19') && !hidden('stand19'));
+  assert.equal(fight(s,'stand19').enemies[0].art,'cordfang');
+  assert.match(alleyArena(true),/cord-rack/);
+  assert.ok(hidden('tell19') && !complete(s,'tell19'));
+  reward(s,'stand19');
+  assert.ok(!hidden('tell19') && locked(s,'see20'));
+  assert.ok(complete(s,'tell19') && hidden('tell19') && !locked(s,'see20'));
+});
+test('墨雨庭的晾頁廊與攔墨柵各有階梯，浮蓮橋可縮短兩岸的送書路', () => {
+  const m = maps.reach18;
+  const site = (id: string) => m.sites.find(p => p.id === id)!;
+  assert.equal(site('backWay18').to, 'stacks');
+  assert.equal(site('ahead18').to, 'reach19');
+  for (const flags of [[], ['middle18']]) {
+    const seen = checkPaths('reach18',flags);
+    for (const p of m.sites) assert.ok(seen.has(key(p)), p.id);
+    const crossing = route('reach18',site('middle18'),cell(4,1),flags)!;
+    assert.equal(crossing.length,flags.length ? 8 : 22);
+    for (const id of ['pageTurner','raid18','stand18']) {
+      for(let i=0;i<180;i++) {
+        const p = forestPatrol(id,site(id),i/10)!;
+        const tile = cell(Math.round(p.x),Math.round(p.z));
+        assert.ok(open('reach18',tile,flags),id);
+        assert.equal(height('reach18',tile),height('reach18',site(id)));
+        if (id==='pageTurner') assert.ok(tile.x <= -5);
+        else assert.ok(tile.x >= 3 && tile.z <= 0);
+      }
+    }
+  }
+  for (const id of ['courtClerk','waitingCook','jadeLeaf','plumLeaf','last18']) {
+    assert.ok(route('reach18',m.entry,site(id),[])!.every(p => p.x <= 3),id);
+  }
+  // The catchment is equidistant from either flight. Check both approaches explicitly.
+  for (const side of [-1,1]) {
+    const steps = route('reach18',cell(7*side,1),site('tell18'),[])!;
+    assert.ok(steps.some(p => p.x===7*side && p.z===-4));
+    assert.ok(steps.every(p => p.x*side >= 0));
+  }
+});
+test('墨雨庭允許先接字再架橋，兩次巡邏與接字盆按劇情出現，完成後才能進活字巷', () => {
+  const s = fresh();
+  s.location = pos('reach18');
+  s.flags.push('scholar');
+  const hidden = (id:string) => gone(s,maps.reach18.sites.find(p => p.id===id)!);
+  assert.ok(locked(s,'last18') && hidden('raid18') && hidden('tell18'));
+  assert.ok(complete(s,'see18') && complete(s,'last18') && complete(s,'middle18'));
+  assert.ok(hidden('raid18') && !hidden('last18') && !hidden('middle18'));
+  assert.ok(complete(s,'first18') && !hidden('raid18') && hidden('stand18'));
+  assert.equal(fight(s,'raid18').enemies[0].art,'inkcrab');
+  assert.match(courtArena(false),/ink-sluice/);
+  reward(s,'raid18');
+  assert.ok(!hidden('stand18') && !complete(s,'tell18'));
+  assert.equal(fight(s,'stand18').enemies[0].art,'inkwatch');
+  assert.match(courtArena(true),/moon-door/);
+  reward(s,'stand18');
+  assert.ok(!hidden('tell18') && locked(s,'see19'));
+  assert.ok(complete(s,'tell18') && !locked(s,'see19') && hidden('tell18'));
+  assert.ok(!hidden('see18') && !complete(s,'tell18'));
+});
+test('靜雷隘口的西坡通往哨屋與隘頂，東橋開通後可直上北崖', () => {
+  const m = maps.reach17;
+  const site = (id: string) => m.sites.find(p => p.id === id)!;
+  assert.equal(site('enter-room-reach17--10--5').to, 'room-reach17--10--5');
+  for (const flags of [[], ['middle17']]) {
+    const seen = checkPaths('reach17',flags);
+    for (const p of m.sites) assert.ok(seen.has(key(p)),p.id);
+    const steps = route('reach17',site('middle17'),cell(6,-4),flags)!;
+    if (flags.length) assert.equal(steps.length,4);
+    else assert.ok(steps.some(t => t.x===-3 && t.z===-6));
+    for (const id of ['passPatrol','raid17','stand17']) {
+      for(let i=0;i<120;i++) {
+        const p = forestPatrol(id,site(id),i/8)!;
+        const tile = cell(Math.round(p.x),Math.round(p.z));
+        assert.ok(open('reach17',tile,flags),id);
+        assert.equal(height('reach17',tile),height('reach17',site(id)));
+        if (id!=='passPatrol') assert.ok(tile.x>2);
+      }
+    }
+  }
+});
+test('隘口白旗收到隘頂後才能回信，兩種警報都能完成高地旅程', () => {
+  for(const side of [0,1]) {
+    const s=fresh();
+    s.location=pos('reach17');
+    s.flags.push('tell16',decision(2,side));
+    const hidden=(id:string)=>gone(s,maps.reach17.sites.find(p=>p.id===id)!);
+    assert.ok(hidden('raid17') && complete(s,'see17') && !hidden('raid17'));
+    const spirit = fight(s,'raid17');
+    assert.equal(spirit.enemies[0].art,'snowecho');
+    assert.match(ridgeArena(spirit),/pass-flags/);
+    reward(s,'raid17');
+    assert.ok(complete(s,'middle17') && hidden('stand17'));
+    assert.ok(complete(s,'first17') && !hidden('stand17'));
+    assert.equal(fight(s,'stand17').enemies[0].art,'passguide');
+    reward(s,'stand17');
+    assert.ok(hidden('tell17') && !complete(s,'tell17'));
+    assert.ok(complete(s,'last17') && !hidden('tell17') && complete(s,'tell17'));
+    assert.ok(hidden('tell17') && !complete(s,'tell17') && s.flags.includes(decision(2,side)));
+  }
+});
+test('雪松修理站兩翼可繞經南院，搭橋後直通試音廊，巡邏各守一側', () => {
+  const m = maps.reach16;
+  const site = (id: string) => m.sites.find(p => p.id === id)!;
+  const door = 'enter-room-reach16-10-4';
+  assert.equal(site(door).to, 'room-reach16-10-4');
+  for (const id of [door, 'cedarMaster', 'sledKid', 'redSled', 'see16', 'traceA16', 'traceB16', 'traceC16', 'deduce16']) {
+    assert.ok(route('reach16', m.entry, site(id), [])!.every(p => p.z >= 1), id);
+  }
+  for (const flags of [[], ['middle16']]) {
+    const seen = checkPaths('reach16', flags);
+    for (const p of m.sites) assert.ok(seen.has(key(p)), p.name);
+    for (let x = -2; x <= 2; x++) assert.equal(seen.has(key(cell(x, -4))), !!flags.length);
+    const cross = route('reach16', site('middle16'), site('last16'), flags)!;
+    if (flags.length) assert.equal(cross.length, 7);
+    else assert.ok(cross.some(p => p.z >= 1));
+  }
+  for (const id of ['raid16', 'stand16', 'cedarHand']) {
+    const home = site(id);
+    for (let i = 0; i < 160; i++) {
+      const p = forestPatrol(id, home, i / 10)!;
+      const tile = cell(Math.round(p.x), Math.round(p.z));
+      assert.ok(open('reach16', tile), id);
+      if (id === 'cedarHand') assert.ok(tile.z >= 1);
+      else assert.ok(tile.z < 0 && (id === 'raid16' ? tile.x <= -3 : tile.x >= 3), id);
+    }
+  }
+});
+test('雪松修理站可亂序查證音叉，選對左鉤短齒後才能完成兩翼遭遇', () => {
+  const s = fresh();
+  s.location = pos('reach16');
+  const hidden = (id: string) => gone(s, maps.reach16.sites.find(p => p.id === id)!);
+  assert.ok(locked(s, 'see16'));
+  s.flags.push('tell15');
+  assert.ok(!complete(s, 'first16') && complete(s, 'see16'));
+  const traces = ['traceC16', 'traceA16', 'traceB16'];
+  for (const id of traces) assert.ok(!complete(s, 'deduce16', 2) && complete(s, id));
+  assert.ok(!complete(s, 'deduce16', 0) && !complete(s, 'deduce16', 1));
+  assert.ok(complete(s, 'deduce16', 2) && hidden('raid16'));
+  assert.ok(complete(s, 'first16') && !hidden('raid16'));
+  const crow = fight(s, 'raid16');
+  assert.equal(crow.enemies[0].art, 'forkcrow');
+  assert.ok(ridgeArena(crow).includes('copper-roost'));
+  reward(s, 'raid16');
+  assert.ok(hidden('raid16') && complete(s, 'middle16') && hidden('stand16'));
+  assert.ok(complete(s, 'last16') && !hidden('stand16') && hidden('tell16'));
+  const guard = fight(s, 'stand16');
+  assert.equal(guard.enemies[0].art, 'cedarguard');
+  assert.ok(ridgeArena(guard).includes('test-pipes'));
+  reward(s, 'stand16');
+  assert.ok(hidden('stand16') && !hidden('tell16') && locked(s, 'see17'));
+  assert.ok(complete(s, 'tell16') && !locked(s, 'see17'));
+  for (const id of traces) assert.ok(!hidden(id) && !complete(s, id));
+});
+test('迴風洗衣場由東階登北岸，架橋後直達西岸，巡邏避開送洗動線', () => {
+  const m = maps.reach15;
+  const site = (id: string) => m.sites.find(p => p.id === id)!;
+  const stops = ['see15', 'hearth15', 'linenRunner', 'washKeeper', 'seamChild', 'clothTags'];
+  assert.ok(height('reach15', site('middle15')) < height('reach15', site('last15')));
+  for (const flags of [[], ['middle15']]) {
+    const seen = checkPaths('reach15', flags);
+    for (const p of m.sites) assert.ok(seen.has(key(p)), p.name);
+    const cross = route('reach15', site('middle15'), site('last15'), flags)!;
+    assert.equal(cross.length === 7, !!flags.length);
+    for (let z = 0; z <= 2; z++) {
+      for (let x = -m.w; x <= m.w; x++) {
+        assert.equal(seen.has(key(cell(x, z))), x === 7 || (x === -5 && !!flags.length));
+      }
+      assert.ok(cross.some(p => p.x === (flags.length ? -5 : 7) && p.z === z));
+    }
+    const safe = [m.entry, ...stops.flatMap(id => route('reach15', m.entry, site(id), flags)!)];
+    for (const id of ['raid15', 'stand15', 'linenRunner']) {
+      const home = site(id);
+      for (let i = 0; i < 160; i++) {
+        const p = forestPatrol(id, home, i / 10)!;
+        const tile = cell(Math.round(p.x), Math.round(p.z));
+        assert.ok(open('reach15', tile, flags), id);
+        assert.ok(id === 'stand15' ? tile.z <= -1 : tile.z >= 3, id);
+        if (id !== 'linenRunner') assert.ok(safe.every(t => Math.hypot(t.x - p.x, t.z - p.z) > 1.1), id);
+      }
+    }
+  }
+});
+test('南岸燐蛾戰沿用烘燈狀態，北岸斷弦獸守著舊索', () => {
+  const s = fresh();
+  s.location = pos('reach15');
+  const lit = (id: string) => ridgeArena(fight(s, id)).match(/#ffdf79/g)?.length ?? 0;
+  assert.equal(lit('raid15'), 1);
+  s.flags.push('first15');
+  assert.equal(lit('raid15'), 3);
+  assert.equal(lit('stand15'), 0);
+  for (const id of ['raid15', 'stand15'])
+    assert.equal(fight(s, id).enemies[0].art, maps.reach15.sites.find(p => p.id === id)!.art);
+});
+test('迴風洗衣場承接觸板或光鏡的約定，三處機關可亂序修復', () => {
+  for (const side of [0, 1]) {
+    const s = fresh();
+    s.location = pos('reach15');
+    s.flags.push('tell14', decision(2, side));
+    const hidden = (id: string) => gone(s, maps.reach15.sites.find(p => p.id === id)!);
+    assert.deepEqual(conversation(s, 15, 'see')[0], ['旁白', voyages[2].paths[side][2]]);
+    assert.ok(hidden('raid15') && !complete(s, 'middle15') && complete(s, 'see15'));
+    assert.ok(!hidden('raid15') && hidden('stand15'));
+    reward(s, 'raid15');
+    const seals = ['first15', 'middle15', 'last15'];
+    for (const id of side ? seals.reverse() : seals) {
+      assert.ok(hidden('stand15') && complete(s, id) && !complete(s, id));
+    }
+    assert.ok(hidden('raid15') && !hidden('stand15') && hidden('tell15'));
+    reward(s, 'stand15');
+    assert.ok(hidden('stand15') && !hidden('tell15') && locked(s, 'see16'));
+    assert.ok(complete(s, 'tell15') && hidden('tell15') && !locked(s, 'see16'));
+  }
+});
+test('雲鐘分臺北側石橋常通，跨谷橋直達東臺，巡邏避開南側及西側住戶', () => {
+  const m = maps.reach14;
+  const site = (id: string) => m.sites.find(p => p.id === id)!;
+  const door = 'enter-room-reach14--10--5';
+  assert.equal(site(door).to, 'room-reach14--10--5');
+  const stops = ['backWay14', 'see14', 'hearth14', 'first14', 'middle14', 'bellRunner', 'bellKeeper', 'flagChild', door];
+  for (const flags of [[], ['middle14']]) {
+    const seen = checkPaths('reach14', flags);
+    for (const p of m.sites) assert.ok(seen.has(key(p)), p.name);
+    const cross = route('reach14', site('middle14'), site('raid14'), flags)!;
+    assert.equal(cross.length === 8, !!flags.length);
+    assert.equal(cross.some(p => p.x === 0 && p.z === -6), !flags.length);
+    for (let x = -2; x <= 2; x++) {
+      assert.ok(seen.has(key(cell(x, -6))));
+      assert.equal(seen.has(key(cell(x, 1))), !!flags.length);
+    }
+    const safe = [m.entry, ...stops.flatMap(id => route('reach14', m.entry, site(id), flags)!)];
+    for (const id of ['raid14', 'stand14', 'bellRunner']) {
+      const home = site(id);
+      for (let i = 0; i < 160; i++) {
+        const p = forestPatrol(id, home, i / 10)!;
+        assert.ok(open('reach14', cell(Math.round(p.x), Math.round(p.z)), flags), id);
+        if (id !== 'bellRunner') assert.ok(safe.every(t => Math.hypot(t.x - p.x, t.z - p.z) > 1.1), id);
+      }
+    }
+  }
+});
+test('雲鐘分臺先送飯再看銅環時，巡燈員的旗已經升起', () => {
+  const s = fresh();
+  assert.match(conversation(s, 14, 'see')[0][1], /半截/);
+  s.flags.push('lunchSent');
+  assert.match(conversation(s, 14, 'see')[0][1], /一短、一長/);
+});
+test('雲鐘分臺架橋後依次遭遇泥甲與司夜人，最後的銅線只能接往一座臺', () => {
+  for (const side of [0, 1]) {
+    const s = fresh();
+    s.location = pos('reach14');
+    s.flags.push('tell13');
+    const hidden = (id: string) => gone(s, maps.reach14.sites.find(p => p.id === id)!);
+    assert.ok(!complete(s, 'first14') && complete(s, 'see14'));
+    assert.ok(complete(s, 'first14') && hidden('raid14'));
+    assert.ok(complete(s, 'middle14') && !hidden('raid14') && hidden('stand14'));
+    reward(s, 'raid14');
+    assert.ok(hidden('raid14') && !hidden('stand14'));
+    reward(s, 'stand14');
+    assert.ok(hidden('stand14') && hidden('tell14') && complete(s, 'last14'));
+    assert.ok(!hidden('tell14') && !complete(s, 'tell14') && locked(s, 'see15'));
+    assert.ok(complete(s, 'tell14', side) && !complete(s, 'tell14', 1 - side));
+    assert.ok(hidden('tell14') && !locked(s, 'see15'));
+    assert.equal(chosen(s, 2), voyages[2].paths[side]);
+  }
+});
+test('羊毛梯田三層相通，兩坡能繞路，中橋縮短上坡路程，巡邏避開織坊與南坡住戶', () => {
+  const m = maps.reach13;
+  const site = (id: string) => m.sites.find(p => p.id === id)!;
+  const middle = site('middle13'), upper = site('stand13');
+  assert.ok(height('reach13', m.entry) < height('reach13', middle));
+  assert.ok(height('reach13', middle) < height('reach13', upper));
+  assert.equal(site('enter-room-reach13-10-4').to, 'room-reach13-10-4');
+  const detour = route('reach13', middle, upper, [])!;
+  for (const flags of [[], ['middle13']]) {
+    const seen = checkPaths('reach13', flags);
+    for (const p of m.sites) assert.ok(seen.has(key(p)), p.name);
+    for (const x of [-7, 7]) {
+      assert.ok(seen.has(key(cell(x, -3))));
+      assert.deepEqual(neighbor('reach13', cell(x, -3), 0, -1, flags), cell(x, -4));
+    }
+    const cross = route('reach13', middle, upper, flags)!;
+    assert.equal(cross.length < detour.length, !!flags.length);
+    assert.equal(cross.some(p => p.x === 0 && p.z === -4), !!flags.length);
+    const safe = m.sites.filter(p => p.z >= 3).flatMap(p => route('reach13', m.entry, p, flags)!);
+    for (const id of ['raid13', 'stand13', 'woolHand']) {
+      const home = site(id);
+      for (let i = 0; i < 160; i++) {
+        const p = forestPatrol(id, home, i / 10)!;
+        const tile = cell(Math.round(p.x), Math.round(p.z));
+        assert.ok(open('reach13', tile, flags), id);
+        assert.equal(height('reach13', tile), height('reach13', home), id);
+        if (id !== 'woolHand') assert.ok(safe.every(t => Math.hypot(t.x - p.x, t.z - p.z) > 1.1), id);
+      }
+    }
+  }
+});
+test('羊毛梯田可亂序查證並重看毛線線索，選對黑線後才引出敵人', () => {
+  const s = fresh();
+  s.location = pos('reach13');
+  s.flags.push('tell12');
+  const hidden = (id: string) => gone(s, maps.reach13.sites.find(p => p.id === id)!);
+  assert.ok(complete(s, 'see13'));
+  const traces = ['traceC13', 'traceA13', 'traceB13'];
+  for (const id of traces) {
+    assert.ok(!complete(s, 'deduce13', 0) && hidden('raid13') && complete(s, id));
+  }
+  assert.ok(!complete(s, 'deduce13', 1) && !complete(s, 'deduce13', 2) && hidden('raid13'));
+  assert.ok(complete(s, 'deduce13', 0) && !hidden('raid13'));
+  reward(s, 'raid13');
+  assert.ok(hidden('raid13') && complete(s, 'first13') && hidden('stand13'));
+  assert.ok(complete(s, 'middle13') && !hidden('stand13'));
+  reward(s, 'stand13');
+  assert.ok(hidden('stand13') && hidden('tell13') && complete(s, 'last13'));
+  assert.ok(!hidden('tell13') && complete(s, 'tell13') && !locked(s, 'see14'));
+  for (const id of traces) assert.ok(!hidden(id) && !complete(s, id));
+});
+test('凍湖樂池南北岸皆能繞行，架橋後可直達西岸，巡邏避開南岸居民', () => {
+  const m = maps.reach12;
+  const site = (id: string) => m.sites.find(p => p.id === id)!;
+  for (const flags of [[], ['middle12']]) {
+    const seen = checkPaths('reach12', flags);
+    for (const p of m.sites) assert.ok(seen.has(key(p)), p.name);
+    for (const z of [-4, 4]) assert.ok(seen.has(key(cell(0, z))));
+    const cross = route('reach12', site('middle12'), site('last12'), flags)!;
+    assert.equal(cross.length === 12, !!flags.length);
+    assert.equal(cross.some(p => p.x === 0 && p.z === 0), !!flags.length);
+    const safe = m.sites.filter(p => p.z >= 5).flatMap(p => route('reach12', m.entry, p, flags)!);
+    for (const id of ['raid12', 'stand12', 'iceHand']) {
+      for (let i = 0; i < 160; i++) {
+        const p = forestPatrol(id, site(id), i / 10)!;
+        assert.ok(open('reach12', cell(Math.round(p.x), Math.round(p.z)), flags), id);
+        if (id !== 'iceHand') assert.ok(safe.every(t => Math.hypot(t.x - p.x, t.z - p.z) > 1.1), id);
+      }
+    }
+  }
+});
+test('凍湖樂池循鼓聲引出無面衛與殘像，聽完伊朵的回音才能前往羊毛梯田', () => {
+  const s = fresh();
+  s.flags.push('whistle');
+  assert.ok(locked(s, 'see12') && complete(s, 'tuner'));
+  s.location = pos('reach12');
+  const hidden = (id: string) => gone(s, maps.reach12.sites.find(p => p.id === id)!);
+  assert.ok(!complete(s, 'first12') && complete(s, 'see12') && hidden('raid12'));
+  assert.ok(complete(s, 'first12') && !hidden('raid12'));
+  reward(s, 'raid12');
+  assert.ok(hidden('raid12') && complete(s, 'middle12') && hidden('stand12'));
+  assert.ok(complete(s, 'last12') && !hidden('stand12') && hidden('tell12'));
+  reward(s, 'stand12');
+  assert.ok(hidden('stand12') && !hidden('tell12') && locked(s, 'see13'));
+  assert.ok(complete(s, 'tell12') && hidden('tell12') && !locked(s, 'see13'));
+});
 test('逆行貨臺保留兩端通路，接板橫跨車鉤，巡邏避開南側裝貨區', () => {
   const m = maps.reach11;
   const site = (id: string) => m.sites.find(p => p.id === id)!;
@@ -1316,6 +1973,130 @@ test('V3 四個存檔獨立、損壞與封鎖不覆蓋 V2', () => {
     old.checkpoint = pos('reach11', cell(1,0));
     map.set(saveKey('auto'), JSON.stringify(old));
     assert.deepEqual(read('auto'),old);
+    old.visited.push('reach12');
+    old.location = pos('reach12', cell(0, 0));
+    old.checkpoint = pos('reach12', cell(1, 1));
+    map.set(saveKey('auto'), JSON.stringify(old));
+    const lake = read('auto');
+    assert.ok(lake && typeof lake === 'object' && valid(lake));
+    assert.notDeepEqual(lake.location, old.location);
+    assert.notDeepEqual(lake.checkpoint, old.checkpoint);
+    old.flags.push('middle12');
+    old.checkpoint = pos('reach12', cell(1, 0));
+    map.set(saveKey('auto'), JSON.stringify(old));
+    assert.deepEqual(read('auto'), old);
+    old.visited.push('reach13');
+    old.location = pos('reach13', cell(0, -4));
+    old.checkpoint = pos('reach13', cell(1, -4));
+    map.set(saveKey('auto'), JSON.stringify(old));
+    const terrace = read('auto');
+    assert.ok(terrace && typeof terrace === 'object' && valid(terrace));
+    assert.notDeepEqual(terrace.location, old.location);
+    assert.notDeepEqual(terrace.checkpoint, old.checkpoint);
+    old.flags.push('middle13');
+    old.checkpoint = pos('reach13', cell(0, -3));
+    map.set(saveKey('auto'), JSON.stringify(old));
+    assert.deepEqual(read('auto'), old);
+    old.visited.push('reach14');
+    old.location = pos('reach14', cell(0, 1));
+    old.checkpoint = pos('reach14', cell(1, 1));
+    map.set(saveKey('auto'), JSON.stringify(old));
+    const gorge = read('auto');
+    assert.ok(gorge && typeof gorge === 'object' && valid(gorge));
+    assert.notDeepEqual(gorge.location, old.location);
+    assert.notDeepEqual(gorge.checkpoint, old.checkpoint);
+    old.flags.push('middle14');
+    map.set(saveKey('auto'), JSON.stringify(old));
+    assert.deepEqual(read('auto'), old);
+    old.visited.push('reach15');
+    old.location = pos('reach15', cell(-5, 1));
+    old.checkpoint = pos('reach15', cell(-5, 0));
+    map.set(saveKey('auto'), JSON.stringify(old));
+    const laundry = read('auto');
+    assert.ok(laundry && typeof laundry === 'object' && valid(laundry));
+    assert.notDeepEqual(laundry.location, old.location);
+    assert.notDeepEqual(laundry.checkpoint, old.checkpoint);
+    old.flags.push('middle15');
+    map.set(saveKey('auto'), JSON.stringify(old));
+    assert.deepEqual(read('auto'), old);
+    old.visited.push('reach16');
+    old.location = pos('reach16', cell(0, -4));
+    old.checkpoint = pos('reach16', cell(1, -4));
+    map.set(saveKey('auto'), JSON.stringify(old));
+    const cedar = read('auto');
+    assert.ok(cedar && typeof cedar === 'object' && valid(cedar));
+    for (const p of [cedar.location, cedar.checkpoint]) {
+      assert.equal(p.map, 'reach16');
+      assert.ok(route('reach16', maps.reach16.entry, p, cedar.flags));
+    }
+    old.flags.push('middle16');
+    map.set(saveKey('auto'), JSON.stringify(old));
+    assert.deepEqual(read('auto'), old);
+    old.visited.push('reach17');
+    old.location = pos('reach17', cell(6,-1));
+    old.checkpoint = pos('reach17', cell(6,-2));
+    map.set(saveKey('auto'), JSON.stringify(old));
+    const pass = read('auto');
+    assert.ok(pass && typeof pass === 'object' && valid(pass));
+    assert.notDeepEqual(pass.location,old.location);
+    assert.notDeepEqual(pass.checkpoint,old.checkpoint);
+    old.flags.push('middle17');
+    map.set(saveKey('auto'), JSON.stringify(old));
+    assert.deepEqual(read('auto'), old);
+    old.visited.push('reach18');
+    old.location = pos('reach18', cell(-2,1));
+    old.checkpoint = pos('reach18', cell(1,1));
+    map.set(saveKey('auto'), JSON.stringify(old));
+    const court = read('auto');
+    assert.ok(court && typeof court === 'object' && valid(court));
+    for (const p of [court.location, court.checkpoint]) {
+      assert.ok(Math.abs(p.x) >= 4);
+      assert.ok(route('reach18',maps.reach18.entry,p,court.flags));
+    }
+    old.flags.push('middle18');
+    map.set(saveKey('auto'), JSON.stringify(old));
+    assert.deepEqual(read('auto'), old);
+    old.visited.push('reach19');
+    old.location = pos('reach19', cell(6,1));
+    old.checkpoint = pos('reach19', cell(6,0));
+    map.set(saveKey('auto'), JSON.stringify(old));
+    const typeLane = read('auto');
+    assert.ok(typeLane && typeof typeLane === 'object' && valid(typeLane));
+    for (const p of [typeLane.location,typeLane.checkpoint]) {
+      assert.equal(p.x,-7);
+      assert.ok(route('reach19', maps.reach19.entry, p, typeLane.flags));
+    }
+    old.flags.push('middle19');
+    map.set(saveKey('auto'), JSON.stringify(old));
+    assert.deepEqual(read('auto'), old);
+    old.visited.push('reach20');
+    old.location = pos('reach20', cell(0,-2));
+    old.checkpoint = pos('reach20', cell(1,-2));
+    map.set(saveKey('auto'), JSON.stringify(old));
+    const printShop = read('auto');
+    assert.ok(printShop && typeof printShop === 'object' && valid(printShop));
+    for (const p of [printShop.location,printShop.checkpoint]) {
+      assert.ok(Math.abs(p.x)>=3 && route('reach20',maps.reach20.entry,p,printShop.flags));
+    }
+    old.flags.push('middle20');
+    map.set(saveKey('auto'), JSON.stringify(old));
+    assert.deepEqual(read('auto'), old);
+    for(const [n,x,z,u,v] of [[21,0,1,0,2],[22,-5,-3,-5,-4],[23,-2,-2,2,-2],
+      [24,0,1,0,2],[25,1,-2,2,-2],[26,4,-2,4,-2],[27,-3,0,3,0],[28,-2,-4,-2,-2],[29,0,1,0,2]]) {
+      const id=reachId(n);
+      old.visited.push(id);
+      old.location=pos(id,cell(x,z));
+      old.checkpoint=pos(id,cell(u,v));
+      map.set(saveKey('auto'),JSON.stringify(old));
+      const moved=read('auto');
+      assert.ok(moved && typeof moved==='object' && valid(moved));
+      for(const p of [moved.location,moved.checkpoint]) {
+        assert.ok(open(id,p,moved.flags) && route(id,maps[id].entry,p,moved.flags));
+      }
+      old.flags.push('middle'+n);
+      map.set(saveKey('auto'),JSON.stringify(old));
+      assert.deepEqual(read('auto'),old);
+    }
     old.location.x = 99;
     map.set(saveKey('auto'), JSON.stringify(old));
     assert.equal(read('auto'), 'damaged');

@@ -7,16 +7,19 @@
     "dev": "vite --host 0.0.0.0",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --host 0.0.0.0",
-    "test": "node --import tsx --test src/game.test.ts src/star/star.test.ts"
+    "test": "node --import tsx --test src/game.test.ts src/star/star.test.ts src/star/hd2d/director.test.ts src/star/hd2d/settings.test.ts src/star/hd2d/occlusion.test.ts",
+    "check:occlusion": "node --import tsx scripts/check-occlusion.ts"
   },
   "dependencies": {
-    "three": "^0.180.0"
+    "lil-gui": "^0.21.0",
+    "postprocessing": "6.39.6",
+    "three": "0.180.0"
   },
   "devDependencies": {
     "@types/node": "^22.20.5",
-    "@types/three": "^0.180.0",
+    "@types/three": "0.180.0",
     "tsx": "^4.20.6",
-    "typescript": "^5.9.3",
-    "vite": "^7.1.12"
+    "typescript": "5.9.3",
+    "vite": "7.1.12"
   }
 }

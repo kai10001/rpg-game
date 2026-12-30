@@ -1,3 +1,15 @@
+import { houseSites } from './housework';
+import { vigilGaps, vigilHeight } from './vigil';
+import { bindingGap, plotGap, diningGap, bindingHeight, plotHeight, diningHeight } from './recipe';
+import { flourGap, flourHeight } from './flour';
+import { alleyGap, alleyHeight } from './alley';
+import { courtGap, courtHeight } from './court';
+import { passGap, passHeight } from './pass';
+import { cedarGap, cedarHeight } from './cedar';
+import { laundryGap, laundryHeight } from './laundry';
+import { belfryGap, belfryHeight } from './belfry';
+import { terraceGap, terraceHeight } from './terrace';
+import { lakeGap } from './lake';
 import { freightGap } from './freight';
 import { waitingGap } from './waiting';
 import { switchGap } from './switchyard';
@@ -105,6 +117,7 @@ export type Structure = [
     | 'shelter'
     | 'cookfire'
     | 'stump'
+    | 'goat'
     | 'hollow'
     | 'streetLamp'
     | 'starBase'
@@ -117,6 +130,7 @@ export type Structure = [
   ...models: Art[],
 ];
 export interface MapDefinition {
+  occlusion?: Record<string, import('./hd2d/occlusion-data').OcclusionTag>;
   name: string;
   sub: string;
   region: RegionId;
@@ -156,6 +170,10 @@ export const maps: Record<MapId, MapDefinition> = {
     d: 11,
     inside: false,
     entry: cell(0, 5),
+    occlusion: {
+      '-14:-5': { occluder: { kind: 'tree', holeRadius: .85 } },
+      '-6:-3:roof': { occluder: { kind: 'roof' }, zone: { x0: -8, x1: -4, z0: -5.45, z1: .65 } },
+    },
     solids: [
       [-6, -3, 5, 4, 'house'],
       [6, -3, 5, 4, 'house'],
@@ -939,6 +957,7 @@ for (const outside of Object.keys(maps) as MapId[]) {
       sites: [
         exit('leave-' + id, '返回' + street.name, 0, d, outside),
         { ...at('inspect-' + id, label, u, v, 'detail'), detail: { model, text } },
+        ...houseSites(lot,id),
       ],
     };
   }
@@ -965,6 +984,19 @@ export const landing = (id: MapId, x: number, z: number) =>
 export const pier = (id: MapId, x: number, z: number) =>
   z === -3 && x === -10 && (id === 'reach3' || id === 'reach27');
 export function height(id: MapId, p: Cell) {
+  const district = streetIndex(id);
+  if (district >= 24) return vigilHeight(district, p.z);
+  if (id === 'reach21') return bindingHeight(p.z);
+  if (id === 'reach22') return plotHeight(p.z);
+  if (id === 'reach23') return diningHeight(p.z);
+  if (id === 'reach20') return flourHeight(p.z);
+  if (id === 'reach19') return alleyHeight(p.z);
+  if (id === 'reach18') return courtHeight(p.z);
+  if (id === 'reach17') return passHeight(p.x,p.z);
+  if (id === 'reach16') return cedarHeight(p.z);
+  if (id === 'reach15') return laundryHeight(p.z);
+  if (id === 'reach14') return belfryHeight(p.x, p.z);
+  if (id === 'reach13') return terraceHeight(p.z);
   if (id === 'spire') return spireHeight(p.z);
   if (id === 'dial') return dialHeight(p.z);
   if (id === 'vault') return p.z < 0 ? 0.8 : p.z === 0 ? 0.4 : 0;
@@ -982,7 +1014,7 @@ export function archWidth(z: number) {
   const ring = Math.abs(z + 6);
   return ring <= 1 ? 3 : ring === 2 ? 2 : 1;
 }
-const streetWater = [marketWater,hornWater,nurseryWater,rainWater,whaleWater,dykeWater,coalWater,baggageWater,mintWater,switchGap,waitingGap,freightGap];
+const streetWater = [marketWater,hornWater,nurseryWater,rainWater,whaleWater,dykeWater,coalWater,baggageWater,mintWater,switchGap,waitingGap,freightGap,lakeGap,terraceGap,belfryGap,laundryGap,cedarGap,passGap,courtGap,alleyGap,flourGap,bindingGap,plotGap,diningGap,...vigilGaps];
 export function streetIndex(id: MapId) {
   const n = id.startsWith('reach') ? Number(id.slice(5)) : -1;
   return n >= 0 && n < streetWater.length ? n : -1;
@@ -1338,6 +1370,7 @@ export function readLayout(raw: string, recover = false): LayoutV2 {
       const displaced = points.some(
         (s) =>
           (s.id.startsWith('enter-') ||
+            s.id.startsWith('work-room-') || s.id.startsWith('local-room-') ||
             (p.map === 'quay' && s.id !== 'embark0') ||
             (p.map === 'station' && s.id !== 'embark1') ||
             (p.map === 'ridge' && s.id !== 'embark2') ||

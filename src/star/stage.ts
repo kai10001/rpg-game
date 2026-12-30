@@ -1,6 +1,7 @@
+import { vigilArena } from './vigil-art';
 import { spireArena } from './spire-arena';
 import { vaultArena } from './vault-arena';
-import { inkArena } from './ink-arena';
+import { inkArena, courtArena, alleyArena, flourArena, recipeArena } from './ink-arena';
 import { capeArena } from './cape-arena';
 import { ridgeArena } from './ridge-arena';
 import { trainArena } from './train-arena';
@@ -90,7 +91,7 @@ export function stage(b: Battle, page: Page, cmd: Command, boost: number, locked
                       ? 51
                       : 42
                   : 43 + i * 8;
-          return `<div data-unit="${t.id}" class="actor ${side ? 'foe' : ''} ${!t.hp ? 'down' : ''} ${large ? (b.phase === 3 ? 'huge exposed' : 'huge') : ''} ${who === t ? 'turn' : ''}" style="left:${left}%;top:${top}%;z-index:${top}">
+          return `<div data-unit="${t.id}" data-art="${t.art}" class="actor ${side ? 'foe' : ''} ${!t.hp ? 'down' : ''} ${large ? (b.phase === 3 ? 'huge exposed' : 'huge') : ''} ${who === t ? 'turn' : ''}" style="left:${left}%;top:${top}%;z-index:${top}">
       <img alt="${t.name}" src="${src(t.art, facing)}" data-strike="${src(t.art, facing, 4)}">
       <small>${t.guard ? '防禦 ' : ''}${t.broken ? '破盾 ' : ''}${Object.keys(t.status).join(' ')}</small></div>`;
         })
@@ -179,7 +180,7 @@ export function stage(b: Battle, page: Page, cmd: Command, boost: number, locked
     }
   }
   return `<div class="duel ${maps[b.state.location.map].region} ${b.team.length > 2 ? 'expanded' : ''} ${b.result} ${ancient ? 'ancient' : weighing ? 'weighing' : engine ? 'engine' : ''}">
-    ${b.id === 'eclipse' ? spireArena(b) : b.id === 'pagekeeper' ? vaultArena(b) : b.id === 'spill' || b.id === 'bookMoths' ? inkArena() : weighing || b.id === 'silt' ? lockArena(b) : b.state.location.map === 'train' ? trainArena(b) : b.state.location.map === 'pipes' ? capeArena(b) : b.state.location.map === 'ridge' ? ridgeArena(b.id === 'frost') : ''}
+    ${b.id === 'eclipse' ? spireArena(b) : b.id === 'pagekeeper' ? vaultArena(b) : /^(raid|stand)2[4-9]$/.test(b.id) ? vigilArena(b.id) : /^(raid|stand)2[123]$/.test(b.id) ? recipeArena(b.id) : b.id === 'raid20' || b.id === 'stand20' ? flourArena(b.id === 'stand20') : b.id === 'raid19' || b.id === 'stand19' ? alleyArena(b.id === 'stand19') : b.id === 'raid18' || b.id === 'stand18' ? courtArena(b.id === 'stand18') : b.id === 'spill' || b.id === 'bookMoths' ? inkArena() : weighing || b.id === 'silt' ? lockArena(b) : b.state.location.map === 'train' ? trainArena(b) : b.state.location.map === 'pipes' ? capeArena(b) : b.state.location.map === 'ridge' || b.state.location.map === 'reach15' || b.state.location.map === 'reach16' || b.state.location.map === 'reach17' ? ridgeArena(b) : ''}
     ${
       ancient && !b.result
         ? `<svg class="guard-mark" aria-hidden="true" viewBox="0 0 100 100" preserveAspectRatio="none" fill="none">
@@ -214,7 +215,7 @@ const hues: Record<string, string> = {
   破盾: '#ffe28a',
   星燈破曉: '#ffcf65',
 };
-export async function animate(hits: Hit[], still: boolean, sound: (effect: string) => void) {
+export async function animate(hits: Hit[], still: boolean, sound: (effect: string, impact?: boolean) => void) {
   const from = document.querySelector<HTMLElement>('[data-unit="' + hits[0]?.from + '"]');
   const img = from?.querySelector('img');
   const delay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -284,7 +285,7 @@ export async function animate(hits: Hit[], still: boolean, sound: (effect: strin
     }
     await delay(285);
   }
-  sound(hits.find((h) => h.broken)?.effect ?? hits[0].effect);
+  sound(hits.find((h) => h.broken)?.effect ?? hits[0].effect, true);
   for (const hit of hits) {
     const to = document.querySelector<HTMLElement>('[data-unit="' + hit.to + '"]');
     if (!to) continue;

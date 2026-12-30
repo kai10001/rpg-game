@@ -1,0 +1,51 @@
+*{box-sizing:border-box}
+html,body,#game{width:100%;height:100%;margin:0;overflow:hidden}
+body{font-family:system-ui,-apple-system,"Noto Sans TC",sans-serif;background:#111f30;color:#f4ead8}
+#game{position:relative}
+#world{position:absolute;inset:0;width:100%;height:100%;touch-action:none;display:block}
+#vignette,#toast{display:none}
+#ui-frame,#ui{position:absolute;inset:0;pointer-events:none}
+#ui button,#ui a{pointer-events:auto}
+#ui button,#ui a{font:inherit}
+.preview{--panel:rgba(16,28,43,.92);--line:#817052;--gold:#e6c994;--text:#f4ead8;color:var(--text)}
+.preview[data-style=retro]{--panel:rgba(244,234,213,.94);--line:#8f8267;--gold:#72512d;--text:#342b23}
+.preview-panel{background:var(--panel);border:1px solid var(--line);color:var(--text);box-shadow:0 3px 16px #06101d36}
+.preview-header{position:absolute;top:max(18px,env(safe-area-inset-top));left:22px;padding:13px 17px;min-width:220px}
+.preview-kicker{color:var(--gold);font-size:11px;letter-spacing:.1em}
+.preview-header h1{font-family:serif;font-size:34px;margin:2px 0 0;font-weight:800;letter-spacing:.12em}
+.preview-header p{font-size:12px;margin:4px 0 0;color:var(--gold)}
+.preview-toolbar{position:absolute;top:max(18px,env(safe-area-inset-top));right:22px;padding:8px;display:flex;gap:7px;align-items:center}
+.preview-toolbar button,.preview-toolbar a,.preview-toggle button{color:var(--text);background:transparent;border:1px solid var(--line);padding:9px 13px;cursor:pointer;text-decoration:none}
+.preview-toolbar button:hover,.preview-toolbar a:hover,.preview-toggle button:hover{filter:brightness(1.25);box-shadow:0 0 0 1px var(--gold)}
+.preview-toggle{display:flex;gap:4px}
+.preview-toggle button[aria-pressed=true]{background:var(--gold);color:var(--panel);font-weight:700;border-color:var(--gold)}
+.preview[data-style=retro] .preview-toggle button[aria-pressed=true]{color:#fff}
+.preview-toggle small{display:block;font-size:10px;font-weight:400;opacity:.85}
+.preview-toolbar .plain{font-size:12px;white-space:nowrap}
+.preview-labels{position:absolute;inset:0}
+.preview-label{position:absolute;transform:translate(-50%,-100%);white-space:nowrap;background:var(--panel);border:1px solid var(--line);color:var(--text);font-size:12px!important;line-height:1.3;padding:5px 8px;cursor:pointer;box-shadow:0 2px 8px #0c18254d}
+.preview-label:before{content:"✧";color:var(--gold);margin-right:5px}
+.preview-party{position:absolute;bottom:22px;left:22px;display:flex;gap:8px}
+.preview-member{padding:10px 12px;min-width:140px;font-size:12px}
+.preview-member strong{color:var(--gold);font-size:15px}
+.preview-bars{display:grid;grid-template-columns:17px 1fr;align-items:center;gap:3px 6px;margin-top:5px}
+.preview-bars i{height:4px;background:#8cb7a6;border-radius:3px}
+.preview-bars i:last-child{background:#7fb4dc}
+.preview-help{position:absolute;bottom:22px;right:22px;font-size:11px;display:flex;align-items:flex-end;gap:8px;flex-direction:column}
+.preview-map{padding:8px;width:150px}
+.preview-map span{display:block;color:var(--gold);margin-bottom:5px}
+.preview-map svg{width:100%;display:block;cursor:default}
+.preview-hint{padding:6px 9px}
+.preview-status{position:absolute;left:50%;bottom:26px;transform:translateX(-50%);padding:7px 13px;font-size:12px;white-space:nowrap}
+.preview-status:empty{display:none}
+@media(max-width:780px){
+  .preview-header{top:12px;left:12px;padding:9px 12px;min-width:0}
+  .preview-header h1{font-size:24px}.preview-header p{display:none}
+  .preview-toolbar{top:auto;bottom:12px;right:12px;left:12px;justify-content:center;flex-wrap:wrap;gap:4px;padding:6px}
+  .preview-toolbar button,.preview-toolbar a,.preview-toggle button{padding:7px 8px;font-size:12px}
+  .preview-party{left:12px;bottom:90px;gap:4px}.preview-member{min-width:82px;padding:6px 8px}
+  .preview-help{right:12px;bottom:90px}.preview-map{width:95px;padding:5px}.preview-hint{display:none}
+  .preview-status{bottom:165px;max-width:85%;white-space:normal;text-align:center}
+  .preview-label{font-size:10px!important;padding:4px}
+}
+@media(max-width:420px){.preview-toolbar .plain{font-size:11px}.preview-toggle small{display:none}}

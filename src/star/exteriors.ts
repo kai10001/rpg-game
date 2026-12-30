@@ -23,6 +23,8 @@ export function exterior(
   light: Light,
   override?: Facade,
   cured = false,
+  roofGroup = parent,
+  roofLight = light,
 ) {
   const [x, z, w, d, kind] = structure,
     key = id + ':' + x + ':' + z;
@@ -47,7 +49,9 @@ export function exterior(
     half = w / 2;
   const floor = height(id, cell(x, z));
   parent.position.set(x, floor, z);
-  if (id === 'reach4') return whaleTower(box, parent, light, roof);
+  roofGroup.position.copy(parent.position);
+  if (id === 'reach4') return whaleTower(box, parent, light, roof, roofGroup);
+  let group = parent;
   const b = (
     u: number,
     y: number,
@@ -59,7 +63,7 @@ export function exterior(
     mat = -1,
     tilt = 0,
     roll = 0,
-  ) => box(u, y, v, width, high, deep, c, mat, parent, tilt, roll);
+  ) => box(u, y, v, width, high, deep, c, mat, group, tilt, roll);
   const item = (art: Art, u: number, y: number, v: number, scale = 1) =>
     propModel(art, name, (a, h, c, width, high, deep, color, roll, tilt) =>
       b(
@@ -125,6 +129,7 @@ export function exterior(
     b(0, 2.27, front + 0.8, 1.75, 0.09, 0.09, honey);
   }
 
+  group = roofGroup;
   // Overlapping shingle courses and a timber ridge.
   const run = depth / 2 + 0.31,
     rise = (snow ? 1.16 : lodge ? 0.74 : 0.91) * run,
@@ -163,7 +168,7 @@ export function exterior(
   b(0, peak + 0.19, mid, w + 0.71, 0.18, 0.28, snow ? ivory : honey);
   if (style)
     decorate(style, w, depth, h, (a, y, c, width, high, deep, color, lit, roll) =>
-      b(a, y, mid + c, width, high, deep, color, lit ? -2 : -1, 0, roll),
+      box(a, y, mid + c, width, high, deep, color, lit ? -2 : -1, y >= h ? roofGroup : parent, 0, roll),
     );
   if (!tower && style !== 'forge' && style !== 'mill' && style !== 'garden') {
     const u = -w * 0.29;
@@ -181,8 +186,9 @@ export function exterior(
       b(u + i * 0.19, h + 0.72, front + 0.23, 0.28, 0.63, 0.12, pane, -2);
     }
     b(u, h + 0.28, front + 0.26, 1.14, 0.12, 0.24, beam);
-    light(u, h + 0.65, front + 0.39, 2.3, 0xff982e);
+    roofLight(u, h + 0.65, front + 0.39, 2.3, 0xff982e);
   }
+  group = parent;
   if (tower) {
     const v = front + 0.18,
       cy = h - 1.5;
@@ -294,6 +300,7 @@ export function exterior(
     }
   }
   if (snow || key === 'reach3:-10:-5' || key === 'reach27:-10:-5') {
+    group = roofGroup;
     b(half - 0.25, peak + 0.49, mid, 0.1, 1.54, 0.1, beam);
     for (let j = 0; j < 4; j++)
       b(
@@ -307,6 +314,7 @@ export function exterior(
       );
   }
 
+  group = parent;
   // Garden edges occupy the margins of the lot. Keep the path flat and off water or ramps.
   const garden = home || lodge || style === 'garden' || style === 'mill';
   for (const side of sides) {

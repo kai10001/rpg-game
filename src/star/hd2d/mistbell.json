@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "mode": "tilt",
+  "post": true,
+  "fov": 28,
+  "pitch": 45,
+  "focusCenter": 0.5,
+  "focusBandWidth": 0.26,
+  "blurStrength": 5.2,
+  "falloff": 0.45,
+  "bloom": 0.52,
+  "timeOfDay": 0.92,
+  "reduced": false,
+  "flipX": false
+}
